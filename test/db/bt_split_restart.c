@@ -30,8 +30,8 @@
  *	and their parents split constantly.  Each round uses a fresh database,
  *	checks that every put is visible to the writer's own get, and runs
  *	DB->verify.  On an unfixed library about one round in 25 corrupts on a
- *	4-CPU host, so the default ROUNDS make a miss very unlikely; the
- *	ROUNDS environment variable changes it.
+ *	4-CPU host and one in 300 on a 16- or 32-CPU host, so the default ROUNDS
+ *	catch it on either; the ROUNDS environment variable changes it.
  *
  * usage: bt_split_restart <home>
  * Exit 0 = PASS.
@@ -50,7 +50,7 @@
 #define	NKEYS		400
 #define	ITERS		4000
 #define	PAGESIZE	512
-#define	DEF_ROUNDS	200
+#define	DEF_ROUNDS	1000
 
 static volatile int failed;
 
