@@ -2152,13 +2152,12 @@ split:	ret = stack = 0;
 		}
 
 		/*
-		 * Searching a btree.
-		 *
-		 * If we've done a split, we can start the search from the
-		 * parent of the split page, which __bam_split returned
-		 * for us in root_pgno, unless we're in a Btree with record
-		 * numbering.  In that case, we'll need the true root page
-		 * in order to adjust the record count.
+		 * Searching a btree.  After a split this searches again from
+		 * the root.  Starting at the parent of the split page instead
+		 * is not safe: the parent is unlocked by then, and if another
+		 * thread splits it, the parent keeps only part of its old key
+		 * range, and a descent from it can reach a leaf that does not
+		 * cover the key.
 		 */
 		if ((ret = __bamc_search(dbc,
 		    F_ISSET(cp, C_RECNUM) ? cp->root : root_pgno, key,
@@ -2352,7 +2351,7 @@ split_tree:
 		}
 
 		/* Split the tree. */
-		if ((ret = __bam_split(dbc, arg, &root_pgno)) != 0)
+		if ((ret = __bam_split(dbc, arg)) != 0)
 			return (ret);
 
 		goto split;

@@ -104,7 +104,7 @@ int __bam_get_root __P((DBC *, db_pgno_t, int, u_int32_t, int *));
 int __bam_search __P((DBC *, db_pgno_t, const DBT *, u_int32_t, int, db_recno_t *, int *));
 int __bam_stkrel __P((DBC *, u_int32_t));
 int __bam_stkgrow __P((ENV *, BTREE_CURSOR *));
-int __bam_split __P((DBC *, void *, db_pgno_t *));
+int __bam_split __P((DBC *, void *));
 int __bam_broot __P((DBC *, PAGE *, u_int32_t, PAGE *, PAGE *));
 int __ram_root __P((DBC *, PAGE *, PAGE *, PAGE *));
 int __bam_pinsert __P((DBC *, EPG *, u_int32_t, PAGE *, PAGE *, int));
