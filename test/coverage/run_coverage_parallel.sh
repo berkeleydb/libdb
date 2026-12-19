@@ -386,7 +386,7 @@ $DEADREG2_TESTS" ;;
     for sc in db/run_xa.sh db/run_upgrade.sh os/run_os_aio.sh \
              backup/run_backup_direct.sh db/run_recd_compact.sh \
              db/run_recd_handlers.sh db/run_hash_unsorted_cmp.sh; do
-      BUILD=. sh "$root/test/$sc" >>"$log" 2>&1 \
+      BUILD=. XA_LINK_SHARED=1 sh "$root/test/$sc" >>"$log" 2>&1 \
         && echo "PASS $sc" >>"$log" || echo "FAIL $sc" >>"$log"
     done
     ;;

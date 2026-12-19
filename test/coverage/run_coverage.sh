@@ -405,7 +405,7 @@ export CFLAGS="${CFLAGS:-} --coverage"
 
 if [ "${COV_XA_UPG:-1}" = 1 ]; then
   phase xa+upgrade
-  if sh "$root/test/db/run_xa.sh" >$COVLOG/xa.log 2>&1; then
+  if XA_LINK_SHARED=1 sh "$root/test/db/run_xa.sh" >$COVLOG/xa.log 2>&1; then
     echo "PASS xa"
   else
     echo "FAIL xa (rc=$?)"; tail -5 $COVLOG/xa.log

@@ -38,11 +38,17 @@ TIMEOUT=${TIMEOUT:-300}
 # -luring.  On macOS the .dylib carries a baked-in install name that takes
 # precedence over -rpath, so static linking is preferred there too.
 # ---------------------------------------------------------------------------
+#
+# XA_LINK_SHARED=1 links the shared object instead.  The coverage scripts set
+# it: they capture the .gcda of the shared library's objects (.libs/), and a
+# static link would write the counts for src/xa/ somewhere they do not look.
 LIB=""
 LIBRPATH=""
-for cand in "$BUILD"/libdb.a "$BUILD"/.libs/libdb-5.3.a "$BUILD"/.libs/libdb-*.a; do
-	if [ -f "$cand" ]; then LIB="$cand"; break; fi
-done
+if [ "${XA_LINK_SHARED:-0}" != 1 ]; then
+	for cand in "$BUILD"/libdb.a "$BUILD"/.libs/libdb-5.3.a "$BUILD"/.libs/libdb-*.a; do
+		if [ -f "$cand" ]; then LIB="$cand"; break; fi
+	done
+fi
 if [ -z "$LIB" ]; then
 	for cand in "$BUILD"/.libs/libdb-5.3.so "$BUILD"/.libs/libdb-5.3.dylib \
 	    "$BUILD"/.libs/libdb-*.so "$BUILD"/.libs/libdb-*.dylib; do
