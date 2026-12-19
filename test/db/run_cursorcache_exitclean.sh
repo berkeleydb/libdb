@@ -35,27 +35,64 @@ rl_find_lib
 rl_compile "$SRC" "$BUILD/cursorcache_exitclean"
 rl_fresh_home "$HOME_DIR"
 
+# FreeBSD's libthr allocates a private object for every process-shared mutex
+# and condition variable, and frees it only when the object is destroyed.
+# libdb does not destroy region mutexes at close (another process may still
+# use them), so those blocks are the threads library's, not libdb's.
+SUPP="$BUILD/cursorcache_exitclean.supp"
+cat > "$SUPP" <<'EOF_SUPP'
+{
+   libthr-pshared-mutex
+   Memcheck:Leak
+   match-leak-kinds: reachable
+   fun:malloc
+   obj:*/libthr.so*
+   ...
+   fun:pthread_mutex_init
+}
+{
+   libthr-pshared-cond
+   Memcheck:Leak
+   match-leak-kinds: reachable
+   fun:malloc
+   obj:*/libthr.so*
+   ...
+   fun:pthread_cond_init
+}
+EOF_SUPP
+
 LOG="$BUILD/cursorcache_exitclean.vg"
 echo "Running cursorcache_exitclean under valgrind (timeout ${TIMEOUT}s)"
 if ! run_with_timeout "$TIMEOUT" valgrind --leak-check=full \
-    --show-leak-kinds=all --error-exitcode=99 --log-file="$LOG" \
-    "$BUILD/cursorcache_exitclean" "$HOME_DIR"; then
+    --show-leak-kinds=all --error-exitcode=99 --suppressions="$SUPP" \
+    --log-file="$LOG" "$BUILD/cursorcache_exitclean" "$HOME_DIR"; then
 	cat "$LOG"
 	echo "run_cursorcache_exitclean.sh: FAIL (workload or valgrind error)"
 	exit 1
 fi
 
-# "in use at exit: 0 bytes in 0 blocks" is the pass condition; any other
-# figure is memory the library left allocated.
-inuse=$(sed -n 's/.*in use at exit: \([0-9,]*\) bytes.*/\1/p' "$LOG" | tr -d ,)
-if [ -z "$inuse" ]; then
-	cat "$LOG"
-	echo "run_cursorcache_exitclean.sh: FAIL (no valgrind heap summary)"
-	exit 1
-fi
-if [ "$inuse" -ne 0 ]; then
-	cat "$LOG"
-	echo "run_cursorcache_exitclean.sh: FAIL ($inuse bytes in use at exit)"
-	exit 1
+# The pass condition: nothing left allocated apart from what the suppressions
+# name.  valgrind prints "All heap blocks were freed" when nothing is left at
+# all; otherwise every leak category must be 0 (suppressed blocks are counted
+# separately).
+if grep -q "All heap blocks were freed" "$LOG"; then
+	:
+else
+	left=0
+	for k in "definitely lost" "indirectly lost" "possibly lost" \
+	    "still reachable"; do
+		n=$(sed -n "s/.*$k: \([0-9,]*\) bytes.*/\1/p" "$LOG" | tr -d ,)
+		if [ -z "$n" ]; then
+			cat "$LOG"
+			echo "run_cursorcache_exitclean.sh: FAIL (no valgrind leak summary)"
+			exit 1
+		fi
+		left=$((left + n))
+	done
+	if [ "$left" -ne 0 ]; then
+		cat "$LOG"
+		echo "run_cursorcache_exitclean.sh: FAIL ($left bytes left allocated at exit)"
+		exit 1
+	fi
 fi
 echo "run_cursorcache_exitclean.sh: PASS"
