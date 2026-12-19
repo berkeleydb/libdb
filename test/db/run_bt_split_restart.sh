@@ -11,7 +11,7 @@
 #	(GitHub issue #280).
 #
 #	Usage (from the build directory):  sh ../test/db/run_bt_split_restart.sh
-#	Env: BUILD (default .), TIMEOUT (default 900), ROUNDS (default 200).
+#	Env: BUILD (default .), TIMEOUT (default 900), ROUNDS (default 1000).
 
 set -e
 
