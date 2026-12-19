@@ -53,10 +53,17 @@ work=$BUILD/TESTDIR_$NAME
 [ -d "$work" ] && find "$work" -mindepth 1 -delete 2>/dev/null
 mkdir -p "$work"
 
-# Start the committer group in its OWN session/process group so one signal
-# kills the setup process AND every child it forked, all at once -- a real
-# simultaneous power cut, no orderly shutdown.
-setsid "$BIN" "$work" setup "$NPROC" >"$work/setup.out" 2>&1 &
+# Start the committer group in its OWN process group so one signal kills the
+# setup process AND every child it forked, all at once -- a real simultaneous
+# power cut, no orderly shutdown.  setsid(1) is not on macOS; there, job
+# control (set -m) puts the background job in a group of its own.
+if command -v setsid >/dev/null 2>&1; then
+	setsid "$BIN" "$work" setup "$NPROC" >"$work/setup.out" 2>&1 &
+else
+	set -m
+	"$BIN" "$work" setup "$NPROC" >"$work/setup.out" 2>&1 &
+	set +m
+fi
 grp=$!
 
 # Let the processes commit for a while so group commit batches across
