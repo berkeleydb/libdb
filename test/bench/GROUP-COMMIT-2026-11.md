@@ -135,9 +135,10 @@ Raw data: `results/group-commit-2026-11/gc_bench.tsv`.
 ### What the numbers say
 
 1. **Fsyncs per commit fall far below 1 as threads rise**, on both devices and
-   both versions: 1.0 at t=1 → **0.026 (NVMe) / 0.016 (gp3)** at t=128, with up
-   to **127 commits retired per single fsync**. The batching lever is real and
-   fully pulled.
+   both versions: the mean `flush/commit` goes from 1.0 at t=1 to **0.026
+   (NVMe) / 0.016 (gp3)** at t=128, that is about **39 / 64 commits per fsync
+   on average**.  The peak, `st_maxcommitperflush`, reaches **127 commits
+   retired by a single fsync**.  The batching lever is real and fully pulled.
 2. **Throughput rises with threads up to the device limit.** On gp3 (slow
    fsync), 1,067 → **19,022 ops/s** t=1→128, an **18× gain**, and **53× the
    device's serial fsync rate of 358/s** — a rate unreachable without
