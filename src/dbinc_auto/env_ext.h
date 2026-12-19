@@ -41,6 +41,9 @@ int  __env_get_memory_max __P((DB_ENV *, u_int32_t *, u_int32_t *));
 int  __env_set_memory_max __P((DB_ENV *, u_int32_t, u_int32_t));
 int __env_get_encrypt_flags __P((DB_ENV *, u_int32_t *));
 int __env_set_encrypt __P((DB_ENV *, const char *, u_int32_t));
+int __env_set_encrypt_provider __P((DB_ENV *, DB_CRYPTO_PROVIDER *, u_int32_t));
+int __env_set_encrypt_keyfile __P((DB_ENV *, const char *, u_int32_t));
+int __env_set_encrypt_tpm __P((DB_ENV *, const char *, u_int32_t));
 void __env_map_flags __P((const FLAG_MAP *, u_int, u_int32_t *, u_int32_t *));
 void __env_fetch_flags __P((const FLAG_MAP *, u_int, u_int32_t *, u_int32_t *));
 int  __env_set_flags __P((DB_ENV *, u_int32_t, int));
@@ -119,6 +122,12 @@ int __repmgr_get_ack_policy __P((DB_ENV *, int *));
 #endif
 #ifndef HAVE_REPLICATION_THREADS
 int __repmgr_set_ack_policy __P((DB_ENV *, int));
+#endif
+#ifndef HAVE_REPLICATION_THREADS
+int __repmgr_add_tls_pin __P((DB_ENV *, const char *));
+#endif
+#ifndef HAVE_REPLICATION_THREADS
+int __repmgr_set_tls __P((DB_ENV *, const char *, const char *, const char *, u_int32_t));
 #endif
 #ifndef HAVE_REPLICATION_THREADS
 int __repmgr_site __P((DB_ENV *, const char *, u_int, DB_SITE **, u_int32_t));

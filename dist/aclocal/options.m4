@@ -195,6 +195,13 @@ if test "$db_cv_diagnostic" = "no"; then
 	AC_MSG_RESULT($db_cv_diagnostic)
 fi
 
+AC_MSG_CHECKING(if --enable-tls option specified)
+AC_ARG_ENABLE(tls,
+	[AS_HELP_STRING([--enable-tls],
+			[Build TLS (OpenSSL) support for the Replication Manager.])],
+	[db_cv_build_tls="$enable_tls"], [db_cv_build_tls="no"])
+AC_MSG_RESULT($db_cv_build_tls)
+
 AC_MSG_CHECKING(if --enable-dst option specified)
 AC_ARG_ENABLE(dst,
 	[AS_HELP_STRING([--enable-dst],
@@ -250,6 +257,13 @@ AC_ARG_ENABLE(o_direct,
 			[Enable the O_DIRECT flag for direct I/O.])],
 	[db_cv_o_direct="$enable_o_direct"], [db_cv_o_direct="no"])
 AC_MSG_RESULT($db_cv_o_direct)
+
+AC_MSG_CHECKING(if --enable-tpm option specified)
+AC_ARG_ENABLE(tpm,
+	[AS_HELP_STRING([--enable-tpm],
+			[Enable the TPM 2.0 encryption key provider (needs libtss2).])],
+	[db_cv_tpm="$enable_tpm"], [db_cv_tpm="no"])
+AC_MSG_RESULT($db_cv_tpm)
 
 AC_MSG_CHECKING(if --enable-posixmutexes option specified)
 AC_ARG_ENABLE(posixmutexes,

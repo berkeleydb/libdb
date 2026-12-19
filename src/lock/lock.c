@@ -515,7 +515,16 @@ __lock_vec(env, sh_locker, flags, list, nlist, elistp)
 
 	run_dd = 0;
 	LOCK_SYSTEM_LOCK(lt, region);
-	for (i = 0, ret = 0; i < nlist && ret == 0; i++)
+	for (i = 0, ret = 0; i < nlist && ret == 0; i++) {
+		/*
+		 * A4 test hook: between vector elements no lock-region mutex is
+		 * held once the region is partitioned (LOCK_SYSTEM_LOCK is a
+		 * no-op), so another locker can interpose here.  This yield (a
+		 * no-op in every build but a CONFIG_TEST build whose caller set
+		 * test_abort = DB_TEST_LOCKVEC_GAP) makes that window observable.
+		 */
+		if (i > 0)
+			DB_TEST_LOCKVEC_ELEM_GAP(env);
 		switch (list[i].op) {
 		case DB_LOCK_GET_TIMEOUT:
 			LF_SET(DB_LOCK_SET_TIMEOUT);
@@ -811,6 +820,7 @@ __lock_vec(env, sh_locker, flags, list, nlist, elistp)
 			ret = EINVAL;
 			break;
 		}
+	}
 
 	if (ret == 0 && region->detect != DB_LOCK_NORUN &&
 	     (region->need_dd || timespecisset(&region->next_timeout)))
@@ -1182,7 +1192,7 @@ __lock_get_internal(lt, sh_locker, flags, obj, lock_mode, timeout, lock)
 	DB_THREAD_INFO *ip;
 	u_int32_t ndx, part_id;
 	int did_abort, ihold, grant_dirty, no_dd, ret, rwconf, safe_si, t_ret;
-	int si_txn_lock, txn_split, sapromote, sareader;
+	int si_txn_lock, sapromote, sareader;
 	roff_t holder, sh_off;
 
 	/*
@@ -1257,17 +1267,9 @@ __lock_get_internal(lt, sh_locker, flags, obj, lock_mode, timeout, lock)
 	 * LOCK_REGION_LOCK in __lock_put_internal and __lock_getobj, and the
 	 * part_t_size == 1 "goto alloc" in lock_alloc.incl); the SSI branch was
 	 * the one site that omitted it.
-	 *
-	 * M1 (RFC 0015): when the txn region runs its own latch
-	 * (TXN_REGION_LATCHSPLIT), TXN_SYSTEM_LOCK is NO LONGER the mutex our
-	 * LOCK_SYSTEM_LOCK caller holds, so even at part_t_size == 1 the SSI
-	 * branch must take it itself -- nested inside LOCK_SYSTEM_LOCK, which is
-	 * the consistent lock order (lock outer, txn inner).
 	 */
-	txn_split = TXN_ON(env) && F_ISSET((DB_TXNREGION *)
-	    env->tx_handle->reginfo.primary, TXN_REGION_LATCHSPLIT);
-	si_txn_lock = TXN_ON(env) && (region->part_t_size != 1 || txn_split);
-	if (safe_si && TXN_ON(env) && region->part_t_size == 1 && !txn_split) {
+	si_txn_lock = TXN_ON(env) && region->part_t_size != 1;
+	if (safe_si && TXN_ON(env) && region->part_t_size == 1) {
 		/*
 		 * Teeth for the reasoning above, in DIAGNOSTIC builds only: the
 		 * two latches really are one mutex, and it really is held here.
