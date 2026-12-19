@@ -430,7 +430,7 @@ __ham_replace_recover(env, dbtp, lsnp, op, info)
 	DB_MPOOLFILE *mpf;
 	DBT dbt;
 	PAGE *pagep;
-	u_int32_t change;
+	u_int32_t change, oldsize;
 	int cmp_n, cmp_p, is_plus, modified, off, ret;
 	u_int8_t *hk;
 
@@ -450,32 +450,35 @@ __ham_replace_recover(env, dbtp, lsnp, op, info)
 	modified = 0;
 
 	/*
-	 * Before we know the direction of the transformation we will
-	 * determine the size differential; then once we know if we are
-	 * redoing or undoing, we'll adjust the sign (is_plus) appropriately.
-	 */
-	if (argp->newitem.size > argp->olditem.size) {
-		change = argp->newitem.size - argp->olditem.size;
-		is_plus = 1;
-	} else {
-		change = argp->olditem.size - argp->newitem.size;
-		is_plus = 0;
-	}
-	/*
 	 * When chaining from a "regular" record to an off page record
 	 * the old record does not contain a header while the new record
 	 * does and is at an offset of -1 relative to the data part of
-	 * the record. We add this to the amount of the change (which is
-	 * an absolute value).  If we are undoing then the offset is not
-	 * used in the placement of the data.
+	 * the record.  Count the header in the old record's size, so the
+	 * two sizes compared below are both on-page sizes; the header can
+	 * make either record the larger one.  If we are undoing then the
+	 * offset is not used in the placement of the data.
 	 */
+	oldsize = argp->olditem.size;
 	off = argp->off;
 	if (off < 0 &&
 	     (OP_MODE_GET(argp->oldtype) == H_DUPLICATE ||
 	     OP_MODE_GET(argp->oldtype) == H_KEYDATA)) {
-		change -= (u_int32_t)off;
+		oldsize += (u_int32_t)-off;
 		if (DB_UNDO(op))
 			off = 0;
+	}
+
+	/*
+	 * Before we know the direction of the transformation we will
+	 * determine the size differential; then once we know if we are
+	 * redoing or undoing, we'll adjust the sign (is_plus) appropriately.
+	 */
+	if (argp->newitem.size > oldsize) {
+		change = argp->newitem.size - oldsize;
+		is_plus = 1;
+	} else {
+		change = oldsize - argp->newitem.size;
+		is_plus = 0;
 	}
 	if (cmp_p == 0 && DB_REDO(op)) {
 		/* Reapply the change as specified. */
