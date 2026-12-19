@@ -51,8 +51,8 @@ extern "C" {
 #define	DB_VERSION_FAMILY	11
 #define	DB_VERSION_RELEASE	2
 #define	DB_VERSION_MAJOR	2026
-#define	DB_VERSION_MINOR	0
-#define	DB_VERSION_PATCH	9
+#define	DB_VERSION_MINOR	1
+#define	DB_VERSION_PATCH	0
 /*
  * DB_CALVER is the calver.org release identity of this fork (YYYY.0M[.MICRO]),
  * distinct from the frozen 5.3.37 above which is only the format/ABI compat
@@ -154,6 +154,8 @@ struct __db;		typedef struct __db DB;
 struct __db_bt_stat;	typedef struct __db_bt_stat DB_BTREE_STAT;
 struct __db_channel;	typedef struct __db_channel DB_CHANNEL;
 struct __db_cipher;	typedef struct __db_cipher DB_CIPHER;
+struct __db_crypto_provider;
+			typedef struct __db_crypto_provider DB_CRYPTO_PROVIDER;
 struct __db_codec;	typedef struct __db_codec DB_CODEC;
 struct __db_compact;	typedef struct __db_compact DB_COMPACT;
 struct __db_constraint;	typedef struct __db_constraint DB_CONSTRAINT;
@@ -1060,6 +1062,11 @@ struct __db_txn_token {
 #define	DB_REPMGR_ACKS_ONE_PEER		6
 #define	DB_REPMGR_ACKS_QUORUM		7
 
+/* repmgr_set_tls() flags (RFC 0018). */
+#define	DB_REPMGR_TLS_VERIFY_PEER	0x00000001 /* Verify peer cert (default). */
+#define	DB_REPMGR_TLS_NO_VERIFY		0x00000002 /* Disable verification. */
+#define	DB_REPMGR_TLS_REQUIRE		0x00000004 /* Refuse plaintext peers. */
+
 /* Replication timeout configuration values. */
 #define	DB_REP_ACK_TIMEOUT		1	/* RepMgr acknowledgements. */
 #define	DB_REP_CHECKPOINT_DELAY		2	/* Master checkpoint delay. */
@@ -1546,6 +1553,16 @@ struct __db {
 	u_int8_t fileid[DB_FILE_ID_LEN];/* File's unique ID for locking. */
 
 	u_int32_t adj_fileid;		/* File's unique ID for curs. adj. */
+
+	/*
+	 * Process-local, never-reused serial assigned at open from a global
+	 * counter (RFC 0021).  The per-thread transient-cursor cache stores it
+	 * in each slot; a slot is validated by finding this handle live in
+	 * env->dblist AND matching this serial, which defeats ABA when a closed
+	 * handle's heap address is reused by a later open.  Not a region or
+	 * on-disk field (handle is process-local); ABI-only.
+	 */
+	u_int32_t cursor_cache_gen;
 
 #define	DB_LOGFILEID_INVALID	-1
 	FNAME *log_filename;		/* File's naming info for logging. */
@@ -2394,6 +2411,26 @@ typedef enum {
 	DB_BACKUP_WRITE_DIRECT = 4
 } DB_BACKUP_CONFIG;
 
+/*
+ * Encryption key-provider interface (RFC 0019).  A provider supplies the
+ * key-encryption key (KEK); libdb owns the data key and the wrapping.  Set
+ * one with DB_ENV->set_encrypt_provider; DB_ENV->set_encrypt installs the
+ * built-in password provider.  Applications may populate this to supply a
+ * custom key source (an HSM, a KMS client, etc.).
+ */
+struct __db_crypto_provider {
+	u_int32_t provider_id;		/* DB_CRYPTO_PROV_* or app-defined. */
+	u_int32_t flags;
+	void	 *ctx;			/* Provider-private state. */
+	/* Fill buf (len bytes) with the KEK for key_id.  Return 0 or errno. */
+	int	(*get_key) __P((DB_CRYPTO_PROVIDER *,
+		    const char *, u_int8_t *, size_t));
+	/* Release transient provider state (never the data key). */
+	void	(*release) __P((DB_CRYPTO_PROVIDER *));
+	/* Optional: rotate the KEK.  NULL if unsupported. */
+	int	(*rotate) __P((DB_CRYPTO_PROVIDER *, const char *));
+};
+
 struct __db_env {
 	ENV *env;			/* Linked ENV structure */
 
@@ -2440,6 +2477,7 @@ struct __db_env {
 
 	char	*passwd;		/* Cryptography support */
 	size_t	 passwd_len;
+	DB_CRYPTO_PROVIDER *crypto_provider;	/* RFC 0019 key provider. */
 
 	/* Private handle references */
 	void	*app_private;		/* Application-private handle */
@@ -2710,6 +2748,8 @@ struct __db_env {
 		void (*)(DB_ENV *, DB_CHANNEL *, DBT *, u_int32_t, u_int32_t),
 		u_int32_t));
 	int  (*repmgr_set_ack_policy) __P((DB_ENV *, int));
+	int  (*repmgr_set_tls) __P((DB_ENV *,
+		const char *, const char *, const char *, u_int32_t));
 	int  (*repmgr_site)
 		__P((DB_ENV *, const char *, u_int, DB_SITE**, u_int32_t));
 	int  (*repmgr_site_by_eid) __P((DB_ENV *, int, DB_SITE**));
@@ -2733,6 +2773,10 @@ struct __db_env {
 		int (*)(DB_ENV *, const char *, void *)));
 	int  (*set_backup_config) __P((DB_ENV *, DB_BACKUP_CONFIG, u_int32_t));
 	int  (*set_encrypt) __P((DB_ENV *, const char *, u_int32_t));
+	int  (*set_encrypt_provider)
+		__P((DB_ENV *, DB_CRYPTO_PROVIDER *, u_int32_t));
+	int  (*set_encrypt_keyfile) __P((DB_ENV *, const char *, u_int32_t));
+	int  (*set_encrypt_tpm) __P((DB_ENV *, const char *, u_int32_t));
 	void (*set_errcall) __P((DB_ENV *,
 		void (*)(const DB_ENV *, const char *, const char *)));
 	void (*set_errfile) __P((DB_ENV *, FILE *));
