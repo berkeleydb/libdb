@@ -576,6 +576,10 @@ jobs:
       CC: gcc
     steps:
       - uses: actions/checkout@v4
+      # valgrind lets run_cursorcache_exitclean check for memory the library
+      # leaves allocated at exit; every other job SKIPs it.
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
       - name: Configure (--enable-diagnostic)
         working-directory: build_unix
         run: ../dist/configure --enable-diagnostic

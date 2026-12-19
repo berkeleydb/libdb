@@ -170,7 +170,6 @@ struct __dbc_reg_node {
 };
 static pthread_mutex_t __dbc_reg_mtx = PTHREAD_MUTEX_INITIALIZER;
 static struct __dbc_reg_node *__dbc_reg_head;
-static struct __dbc_reg_node *__dbc_reg_free;
 
 /*
  * Process-global, never-reused handle serial.  DB->open stamps each handle
@@ -232,10 +231,7 @@ __db_cursor_cache_register(dbp)
 	gen = (u_int32_t)atomic_inc(NULL, &__dbc_cache_serial_ctr);
 	dbp->cursor_cache_gen = gen;
 
-	if ((n = __dbc_reg_free) != NULL)
-		__dbc_reg_free = n->next;
-	else
-		n = malloc(sizeof(*n));
+	n = malloc(sizeof(*n));
 	/*
 	 * If the node allocation fails the handle is simply absent from the
 	 * registry: reconcile will treat its slots as "not live" and drop them
@@ -253,7 +249,9 @@ __db_cursor_cache_register(dbp)
 
 /*
  * __dbc_cache_registry_remove --
- *	Remove a handle from the registry.  Caller must hold __dbc_reg_mtx.
+ *	Remove a handle from the registry and free its node, so that a process
+ *	that closes every handle it opened ends with nothing allocated here.
+ *	Caller must hold __dbc_reg_mtx.
  */
 static void
 __dbc_cache_registry_remove(dbp, gen)
@@ -265,8 +263,7 @@ __dbc_cache_registry_remove(dbp, gen)
 	for (pp = &__dbc_reg_head; (n = *pp) != NULL; pp = &n->next)
 		if (n->dbp == dbp && n->gen == gen) {
 			*pp = n->next;
-			n->next = __dbc_reg_free;
-			__dbc_reg_free = n;
+			free(n);
 			return;
 		}
 }
