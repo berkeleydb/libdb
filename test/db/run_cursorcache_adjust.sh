@@ -125,7 +125,7 @@ echo "Compiling cursorcache_adjust against the sabotaged library"
 ASAN=""
 if printf 'int main(void){return 0;}\n' | \
     "${CC:-cc}" -fsanitize=address -xc - -o "$SABDIR/.asan_probe" \
-    -lpthread >/dev/null 2>&1; then
+    -lpthread >/dev/null 2>&1 && "$SABDIR/.asan_probe" >/dev/null 2>&1; then
 	ASAN="-fsanitize=address"
 	rm -f "$SABDIR/.asan_probe"
 fi
@@ -134,11 +134,26 @@ fi
 
 clean_home
 echo "Running cursorcache_adjust (sabotage, timeout ${TIMEOUT}s) -- MUST FAIL"
-# MALLOC_PERTURB_ fills freed memory even when ASan is unavailable, so a
-# use-after-free on the freed cached cursor misbehaves rather than silently
-# reading stale-but-plausible bytes.
-if MALLOC_PERTURB_=165 \
-    run_with_timeout "$TIMEOUT" "$SABDIR/cursorcache_adjust_sab" "$HOME_DIR"; then
+# Without ASan, run the sabotage arm under valgrind if it is installed, so the
+# use-after-free is reported as an error (exit 99) instead of reading freed
+# memory that still looks valid: on FreeBSD 14.5, which cannot run ASan
+# binaries, jemalloc's thread cache keeps the freed cursor intact and the
+# sabotage build passed.  MALLOC_PERTURB_ (glibc) is the last resort.
+# Under valgrind only an invalid read or write counts: an uninitialised-value
+# report is not the use-after-free, and the correct build can produce one.
+VG=""
+if [ -z "$ASAN" ] && command -v valgrind >/dev/null 2>&1; then
+	VG="valgrind -q --freelist-vol=200000000"
+fi
+sab_rc=0
+MALLOC_PERTURB_=165 \
+    run_with_timeout "$TIMEOUT" $VG "$SABDIR/cursorcache_adjust_sab" "$HOME_DIR" \
+    > "$SABDIR/sab.out" 2>&1 || sab_rc=$?
+if [ -n "$VG" ] && grep -q "Invalid \(read\|write\)" "$SABDIR/sab.out"; then
+	sab_rc=99
+fi
+if [ "$sab_rc" -eq 0 ]; then
+	tail -20 "$SABDIR/sab.out"
 	echo "run_cursorcache_adjust.sh: FAIL"\
 	     "(sabotage build PASSED -- the test does not catch the broken invariant)"
 	exit 1

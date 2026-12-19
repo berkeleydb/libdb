@@ -40,10 +40,12 @@ run_with_timeout() {
 
 # Link with ASan when available: it intercepts malloc/free process-wide, so it
 # catches the use-after-free even though libdb.a itself is not instrumented.
+# The probe must also RUN: on FreeBSD 14.5 an ASan binary links but aborts in
+# rtld before main, and every arm would then fail for that reason alone.
 ASAN=""
 if printf 'int main(void){return 0;}\n' | \
     "${CC:-cc}" -fsanitize=address -xc - -o "$BUILD/.cc_asan_probe" \
-    -lpthread >/dev/null 2>&1; then
+    -lpthread >/dev/null 2>&1 && "$BUILD/.cc_asan_probe" >/dev/null 2>&1; then
 	ASAN="-fsanitize=address"
 	rm -f "$BUILD/.cc_asan_probe"
 fi
