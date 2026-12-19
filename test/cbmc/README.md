@@ -55,12 +55,12 @@ isolate one assertion).
 | `harness_hash4.c`    | `hash/hash_func.c` `__ham_func4` (the `__db_chksum` plain-hash core) | reads exactly `len` key bytes (no OOB); deterministic; `len==0 ⇒ 0` | key ≤ 8 bytes, `--unwind 9` | ~15 s | SUCCESSFUL |
 | `harness_getlong.c`  | `common/db_getlong.c` `__db_getlong` / `__db_getulong` | success ⇒ result in `[min,max]`; ulong `max==0` = "no upper bound"; no OOB on the parse | string ≤ 6 chars, `--unwind 8` | ~1 s | SUCCESSFUL |
 | `harness_dd_find.c`  | `lock/lock_deadlock.c` `__dd_find` (waits-for bitmap cycle detection) | no OOB on the `nlockers×nalloc` bitmap matrix or deadlist; termination; deadlist entries point into the matrix and are NULL-terminated | 4 lockers, `--unwind 6` + `--unwinding-assertions` | <1 s | SUCCESSFUL |
-| `harness_cmpvote.c`  | `rep/rep_elect.c` `__rep_cmp_vote` (election winner comparator) | **(b)** a priority-0 non-`REPCTL_ELECTABLE` vote never wins; **(c)** if any non-zero-priority vote is present the winner has non-zero priority; **(d)** among like-priority votes at the **same data_gen**, the winner maximises (LSN, priority, tiebreaker) and is order-independent. `-DCMPVOTE_SABOTAGE` swaps `LOG_COMPARE`'s order arms and must FAIL (d) | 3 votes, all fields nondet (loop-free) | ~2 s | SUCCESSFUL. **(a) order independence does NOT hold — see FINDING below** |
+| `harness_cmpvote.c`  | `rep/rep_elect.c` `__rep_cmp_vote` (election winner comparator) | **(a)** ORDER INDEPENDENCE: tallying the same votes in any arrival order yields the same winner; **(b)** a priority-0 non-`REPCTL_ELECTABLE` vote never wins; **(c)** if any non-zero-priority vote is present the winner has non-zero priority; **(d)** among like-priority votes at the same data_gen the winner maximises (LSN, priority, tiebreaker); **(e)** DURABILITY: the winner has the maximum data_gen in its priority class (no newer-data site is passed over). `-DCMPVOTE_SABOTAGE` is the pre-fix comparator and must FAIL (a) and (e) | 3 votes, all fields nondet (loop-free) | ~2 s | SUCCESSFUL (see FIXED note below) |
 | `harness_tally.c`    | `rep/rep_elect.c` `__rep_tally` (per-election vote tally in the region) | each eid counted at most once; a lower/equal egen for a seen eid returns `DB_REP_IGNORE` with no count change, a higher egen updates in place with no count change; `*countp` == number of distinct eids and never exceeds capacity; no OOB on the tally array. `-DTALLY_SABOTAGE` turns the "seen this eid" test from `==` to `!=` (double-count) and must FAIL | tally CAP 5, ≤ 6 votes, 5 eids, egen ≤ 2, `--unwind 8` | ~1 s | SUCCESSFUL |
 | `harness_majority.c` | `rep/rep_elect.c` `ELECTION_MAJORITY` (rep.h:534) + the `ack <= nsites/2` sub-majority warning in `__rep_elect_int` | **(1)** `2*majority > nsites` so any two majorities intersect (also proved constructively: two majorities of N=8 share a member); **(2)** the warning test `ack <= nsites/2` is exactly `ack < ELECTION_MAJORITY(nsites)`. `-DMAJORITY_SABOTAGE` uses `n/2` (floor) and must FAIL both | nsites 1–64, ack 0–64, constructive N=8 | ~1 s | SUCCESSFUL |
 | `harness_ackpolicy.c` | `repmgr/repmgr_net.c` `got_acks` (:1117) + the `needed`/`quorum` computation in `__repmgr_send` (DB_REP_PERMANENT block) | **QUORUM:** durable => no electable-site majority (`ELECTION_MAJORITY(total electable incl. master)`) avoids a holder (master or acked electable peer) — "no election can lose it". **2-site:** STRICT => quorum 0 (master-only durable); non-strict => the single client must ack. **ALL_PEERS:** durable => every electable peer acked. **ONE_PEER:** durable => some electable peer acked. **Shortcuts:** `needed==0` is durability-safe (only when no electable peers exist); `available<needed` refuses, and `got_acks` would also refuse. `-DACKPOLICY_SABOTAGE` counts non-electable acks as peers and must FAIL QUORUM + ONE_PEER | ≤ 4 remote sites (+ master), all flags/acks nondet; electable-majority quantifier over a nondet membership bitmap | ~2–5 s/arm | SUCCESSFUL |
 | `harness_okitem.c`   | `db/db_ret.c` `__db_ret_okitem` (the #67 guard) | **safety guarantee**: if okitem returns 0 ("safe"), the exact downstream `__db_ret`/`__db_retcopy` read stays on-page (`__CPROVER_r_ok`) | page ≤ 64 bytes (loop-free) | ~1 s | SUCCESSFUL. Found a real bug (below), fixed in `2ca81268a`; `-DHPAGE_PTYPE_SABOTAGE` restores the bug and must FAIL |
-| `harness_bt_decompress.c` | `btree/bt_compress.c` `__bam_defdecompress` | **safety**: never reads outside `compressed->data[0..size)` nor `prevKey`/`prevData`, never writes past `destKey->ulen`/`destData->ulen`, for ANY input bytes | compressed ≤ 16, prev ≤ 8, dest ulen ≤ 16 (loop-free) | ~2 s | **BUG FOUND (below).** The real code FAILS (over-read); `-DB1_FIXED` builds the fix and VERIFIES. `run.sh` runs the real code as a must-FAIL arm (`b1-decompress`) until the engine fix lands |
+| `harness_bt_decompress.c` | `btree/bt_compress.c` `__bam_defdecompress` | **safety**: never reads outside `compressed->data[0..size)` nor `prevKey`/`prevData`, never writes past `destKey->ulen`/`destData->ulen`, for ANY input bytes | compressed ≤ 16, prev ≤ 8, dest ulen ≤ 16 (loop-free) | ~2 s | SUCCESSFUL on the engine code since the fix (#264). **Bug found and fixed (below)**: `-DB1_ORIG` builds the old decoder, which FAILS (over-read) |
 | `harness_qam_recno.c` | `dbinc/qam.h` `QAM_RECNO_PAGE` / `QAM_RECNO_INDEX` / `QAM_OUTSIDE_QUEUE` / `QAM_BEFORE_FIRST` / `QAM_AFTER_CURRENT` / `QAM_NOT_VALID` | **MAP:** for recno ≥ 1, `QAM_RECNO_INDEX(QAM_RECNO_PAGE(r)) < rec_page` and `(page,index)` maps back to `r`. **RANGE:** the macros agree with an independent circular-window reference, incl. the wrapped queue (`cur < first`). **PARTITION:** for recno ≠ RECNO_OOB, exactly one of before-first / after-current / inside holds; `QAM_NOT_VALID == before \|\| after`. `-DQAM_SABOTAGE` drops the 1-based `- 1` in `QAM_RECNO_INDEX` and must FAIL | full `u_int32_t` recno/first/cur; MAP over every recno ≥ 1 with q_root = 1 (queue has no subdatabases); rec_page 1..8 (loop-free) | ~1 s | SUCCESSFUL (macros agree with the reference; no bug) |
 | `harness_logc_hdrchk.c` | `log/log_get.c` `__logc_hdrchk` (static) | a header that passes with `*eofp == 0` is internally consistent: `hdr->len > hdr->size`, and `hdr->len <= bp_maxrec` when `bp_maxrec != 0`. Checked with the `__logc_set_maxrec` re-read stubbed both as a no-op and as a shrink (`-DL1_SET_MAXREC_SHRINK`). `-DL1_SABOTAGE` uses `<` for `<=` and must FAIL | all field values nondet (loop-free) | ~1 s | SUCCESSFUL |
 | `harness_env_alloc_size.c` | `env/env_alloc.c` `__env_alloc_size`/`DB_ALLOC_SIZE` + `SET_QUEUE_FOR_SIZE` | **SIZE:** the rounded allocation covers `len` (`>= len`) and is 8-aligned with no `size_t` overflow (default and `-DE1_DIAGNOSTIC` guard-byte builds). **QUEUE:** the size-class index is in `[0, DB_SIZE_Q_COUNT]`, is the smallest class covering the chunk when `< DB_SIZE_Q_COUNT`, and the engine's clamp of an over-range index yields a valid `sizeq[]` subscript. `-DE1_SABOTAGE` uses `<` for `<=` in the class test and must FAIL | `len` 0..SIZE_MAX−64 (loop ≤ 11) | ~1 s | SUCCESSFUL |
@@ -92,12 +92,20 @@ counterexample:
   (the bug below); the `-DHPAGE_PTYPE_FIXED` build then verifies, so the
   property distinguishes correct from incorrect code.
 
-## FINDING (not a safety bug) — `__rep_cmp_vote` is order-dependent, and is not the lexicographic order its comment claims
+## FIXED — `__rep_cmp_vote` was not a total order (order-dependent; could elect older data)
 
-`harness_cmpvote.c` property **(a)** (order independence) FAILS on the real,
-unmodified `__rep_cmp_vote` (src/rep/rep_elect.c:1101). Two sites that tally
-the **same** set of VOTE1 messages in different arrival orders can pick
-**different** phase-1 winners. CBMC gives two independent counterexamples.
+`harness_cmpvote.c` property **(a)** (order independence) and **(e)**
+(max-data_gen) FAILED on the original `__rep_cmp_vote`.  Two sites that tallied
+the **same** set of VOTE1 messages in different arrival orders could pick
+**different** phase-1 winners, and worse, a site with OLDER data could be
+elected.  CBMC gave two independent counterexamples (below).  The comparator
+is now a genuine total order (see "The fix"); `-DCMPVOTE_SABOTAGE` compiles the
+old comparator and property (a) and (e) FAIL on it, which is how the harness
+keeps its teeth.
+
+The workstream was E1 (`fix/rep-elect-datagen` on master,
+`backport/2026.10.7/rep-elect-datagen` on LTS); the full reachability write-up
+and the mixed-version analysis are in `test/rep/E1-FINDINGS.md`.
 
 ### Counterexample 1 — the first-vote special case (all-tied mixed-version set)
 
@@ -153,7 +161,7 @@ transitive), which is the root reason (a) fails. The harness proves (d) only in
 the sub-domain where all data_gens are equal, where the comparator does reduce
 to a clean `(LSN, priority, tiebreaker)` order and IS order-independent.
 
-### Why this is NOT a safety bug (no two masters)
+### Severity: a durability bug, not only liveness
 
 A diverging phase-1 winner cannot elect two masters, because of the **VOTE2**
 phase. After phase 1 (`IS_PHASE1_DONE`: enough VOTE1s heard and a winner
@@ -167,26 +175,40 @@ becomes master only through `I_HAVE_WON` (rep_elect.c:26):
 
 so a candidate is elected only when a **majority** (`nvotes`) of sites
 independently chose it as their phase-1 winner and voted VOTE2 for it. Two
-distinct candidates cannot each collect a majority of the same group (that is
-exactly what H3 proves: any two majorities intersect). Order dependence can at
-worst make an election **fail to settle** in a round (no candidate reaches a
-majority of VOTE2s), which retries at the next egen — a liveness cost in a rare
-all-tied case, not a split brain.
+distinct candidates cannot each collect a majority of the same group (H3: any
+two majorities intersect), so there is **no split brain**.
 
-### Disposition
+But "no two masters" is not "no data loss".  Counterexample 2 lets a majority
+converge on a site with an **older** data_gen when the LSNs are equal: when the
+stale site's VOTE1 is tallied last at each of a majority of sites, arm D
+displaces the newer winner on priority/tiebreaker.  The elected stale master is
+then synced to, and because a client compares the actual log bytes at its
+verify LSN (`__rep_verify`, rep_verify.c, `memcmp`), the newer sites roll back
+their tail, losing a commit that was already durable.  The precondition (equal
+last-commit LSN, different data_gen) was reproduced against the live engine;
+see `test/rep/E1-FINDINGS.md`.
 
-No engine change on `test/cbmc-expand` (per the workstream rules). This is a
-real correctness-of-comment / order-consistency defect with a liveness, not
-safety, impact. A follow-up could either (1) make the comparator a genuine
-total order (gate arm D on `data_gen == w_datagen`, and give the first vote the
-same comparison path as the rest) and add a TCL rep regression that drives an
-all-tied mixed-version set, or (2) correct the comment to describe the actual
-order. `lts/2026.10.7` has the identical `__rep_cmp_vote` (checked below), so a
-fix would warrant an LTS backport. Flagged to the lead; left as a documented
-finding here because it does not threaten the one-master-per-generation
-invariant.
+### The fix (#266, LTS #267)
 
-## BUG FOUND (fix branch `fix/bt-decompress-bounds`) — `__bam_defdecompress` over-reads a truncated compressed item
+`__rep_cmp_vote` is one **total order**, applied to every vote including the
+first: electable > not; non-zero priority > zero; then **data_gen**, LSN,
+priority, tiebreaker, and finally eid.  The eid makes each site's order total.
+Eids are local to a site, so agreement *between* sites on a full tie rests on
+the random tiebreaker, as it did before.  The harness's verbatim copy is the
+fixed function; `check_copies.sh` guards it against `src/rep/rep_elect.c`, and
+`-DCMPVOTE_SABOTAGE` restores the old comparator, on which (a) and (e) fail.
+The engine tree also gates the comparator with
+`test/db/run_rep_cmpvote_order.sh`.
+
+### Mixed-version (rolling upgrade)
+
+Each site decides with its own comparator, and the old and new comparators
+differ only where the old one was order-dependent.  In that window old and new
+members can split VOTE2s and need an extra election round; there are still
+never two masters, and the group settles on the most-recent-data member once a
+majority runs the new code.  See `test/rep/E1-FINDINGS.md`.
+
+## FIXED (#264, LTS #265) — `__bam_defdecompress` over-read a truncated compressed item
 
 `harness_bt_decompress.c` on the **unmodified** engine code produces a
 counterexample (`VERIFICATION FAILED`). It is a **real out-of-bounds read** on
@@ -248,7 +270,7 @@ had the same hole one level up: it copied the decoded length out of the page
 unchecked. `test/db/bt_decompress_bounds.c` case E corrupts one length byte in
 a real compressed database and crashes a plain `DB->get` on master.
 
-### The fix (on `fix/bt-decompress-bounds`, built here as `-DB1_FIXED`)
+### The fix (#264, LTS #265)
 
 1. Check that the next byte index is still inside `compressed->size` **before**
    every `__db_decompress_count_int`, and that `compressed->size >= 1` before
@@ -258,19 +280,16 @@ a real compressed database and crashes a plain `DB->get` on master.
    `UINT32_MAX`, before any sum. Check the first record's length in
    `__bamc_start_decompress` (`e067d6507`).
 
-`-DB1_FIXED` builds a verbatim copy of the fixed function and VERIFIES (no
-over-read, no over-write) over the whole bounded input space.
-`-DB1_FIXED -DB1_NO_WRAP_CHECK` drops step 2 and must FAIL.
-
 ### How this harness runs
 
-`run.sh` runs two arms:
+`run.sh` runs three arms:
 
-* `b1-fixed` — the `-DB1_FIXED` variant — must VERIFY.
-* `b1-decompress` — the **unmodified engine code** — is registered as a
-  must-FAIL arm (like `okitem` before `2ca81268a`): it documents the live bug
-  and keeps the harness honest. When `fix/bt-decompress-bounds` lands on
-  master, flip this arm to a normal `run` (verify) and drop `-DB1_FIXED`.
+* `b1-decompress`: the engine decoder, copied verbatim and guarded by
+  `check_copies.sh`, must VERIFY (no over-read, no over-write) over the whole
+  bounded input space.
+* `b1-orig` (`-DB1_ORIG`): the decoder before #264 must FAIL.
+* `b1-wrap` (`-DB1_NO_WRAP_CHECK`): the engine decoder without step 2 must
+  FAIL, so a revert of `e067d6507` is caught.
 
 ### Modelling note (varint helpers)
 

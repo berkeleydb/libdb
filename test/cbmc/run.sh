@@ -54,7 +54,7 @@ run hash4     harness_hash4.c    harness  --unwind 9  --unwinding-assertions
 run getlong   harness_getlong.c  harness_long   --unwind 8
 run getulong  harness_getlong.c  harness_ulong  --unwind 8
 run dd_find   harness_dd_find.c  harness  --unwind 6  --unwinding-assertions
-run cmpvote   harness_cmpvote.c  harness                                     # H1 (b,c): loop-free comparator
+run cmpvote   harness_cmpvote.c  harness                                     # H1 (a,b,c,e): order-indep + durability (max data_gen)
 run cmpvote-d harness_cmpvote.c  harness_likepri                            # H1 (d): same-data_gen lex order
 run tally     harness_tally.c    harness  --unwind 8  --unwinding-assertions  # H2 tally array
 run maj-arith harness_majority.c harness_arith     --conversion-check          # H3 quorum arithmetic
@@ -89,8 +89,9 @@ else
 fi
 rm -f "$tmp"
 
-# B1 decompress: the FIXED variant verifies (no over-read / over-write).
-run b1-fixed   harness_bt_decompress.c harness -DB1_FIXED --unwind 10
+# B1 decompress: the engine decoder (fixed by #264) verifies: no over-read
+# and no over-write on any bounded input.
+run b1-decompress harness_bt_decompress.c harness --unwind 10
 
 # Sabotage arms: each plants a real bug shape and MUST fail.  A sabotage arm
 # that verifies means its harness has no teeth.
@@ -111,17 +112,14 @@ sabotage() {
 # The pre-2ca81268a HPAGE_PTYPE (no parentheses): the real bug okitem found.
 sabotage okitem-sab harness_okitem.c harness -DHPAGE_PTYPE_SABOTAGE \
 	--bounds-check --no-pointer-check --unwind 65
-# B1: the REAL __bam_defdecompress over-reads the compressed buffer -- it reads
+# B1: the decoder before #264 over-read the compressed buffer -- it read
 # each varint's leading byte, and the magic byte at offset 0, BEFORE checking
-# the buffer is long enough.  This arm runs the UNMODIFIED engine code and MUST
-# FAIL (the live bug); fix/bt-decompress-bounds carries the fix + a failing-
-# first test/db runner.  When that fix lands, flip this to a normal `run` and
-# drop -DB1_FIXED.  See README.md "BUG FOUND".
-sabotage b1-decompress harness_bt_decompress.c harness \
+# the buffer was long enough.  The old code MUST FAIL.
+sabotage b1-orig harness_bt_decompress.c harness -DB1_ORIG \
 	--bounds-check --pointer-check --unwind 10
 # B1b: the first fix alone (varint reads bounded, decoded lengths not) must
 # also fail: prefix + suffix wraps.  Catches a revert of e067d6507.
-sabotage b1-wrap harness_bt_decompress.c harness -DB1_FIXED -DB1_NO_WRAP_CHECK \
+sabotage b1-wrap harness_bt_decompress.c harness -DB1_NO_WRAP_CHECK \
 	--bounds-check --pointer-check --unwind 10
 # Q1: dropping the 1-based "- 1" in QAM_RECNO_INDEX (an off-by-one) breaks the
 # index-in-range bound and the (page,index)->recno round-trip.
@@ -139,8 +137,10 @@ sabotage env-alloc-sab harness_env_alloc_size.c harness -DE1_SABOTAGE \
 # decompress misread a duplicate record, so the round trip fails.
 sabotage b2-roundtrip-sab harness_bt_roundtrip.c harness -DB2_SABOTAGE \
 	--bounds-check --pointer-check --unwind 6
-# H1: swapping LOG_COMPARE's order arms breaks winner-maximises-LSN (d).
-sabotage cmpvote-sab harness_cmpvote.c harness_likepri -DCMPVOTE_SABOTAGE \
+# H1: the pre-fix comparator (first-vote special case + the equal-LSN arm
+# bypassing data_gen) is order-DEPENDENT and can elect a lower-data_gen site:
+# properties (a) order independence and (e) max-data_gen must FAIL on it.
+sabotage cmpvote-sab harness_cmpvote.c harness -DCMPVOTE_SABOTAGE \
 	--bounds-check --pointer-check
 # H2: == -> != on the "seen this eid" test double-counts a site (OOB + count).
 sabotage tally-sab harness_tally.c harness -DTALLY_SABOTAGE \

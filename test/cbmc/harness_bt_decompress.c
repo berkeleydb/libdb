@@ -50,13 +50,14 @@
  *        bytes, dest ulen <= DESTMAX (16).  The function is loop-free.
  *
  * ===========================================================================
- * REAL BUG (expected): __bam_defdecompress reads each varint's first byte via
+ * BUG FOUND AND FIXED (#264): the decoder read each varint's first byte via
  *   __db_decompress_count_int(s)  BEFORE checking  size > compressed->size,
- * and reads *s (the magic byte) with no size check at all when size == 0.
- * On a truncated/corrupt compressed item this over-reads past
- * compressed->size.  The harness proves it (VERIFICATION FAILED on the real
- * code); -DB1_FIXED builds the fixed variant that verifies.  See README.md
- * "BUG FOUND".
+ * read *s (the magic byte) with no size check at all when size == 0, and
+ * summed the decoded prefix and suffix without bounding them.  On a
+ * truncated/corrupt compressed item that over-read past compressed->size.
+ * The copy below is the fixed code and verifies; -DB1_ORIG builds the old
+ * decoder, which must fail, and -DB1_NO_WRAP_CHECK drops the wrap checks,
+ * which must fail too.  See README.md "BUG FOUND".
  * ===========================================================================
  */
 
@@ -148,161 +149,15 @@ static int __db_decompress_int32(const u_int8_t *buf, u_int32_t *i)
 }
 
 /* ------------------------------------------------------------------------ */
-#ifdef B1_FIXED
+#ifdef B1_ORIG
 /*
- * The fix on fix/bt-decompress-bounds (2e99a1f84 + e067d6507), copied
- * verbatim.  When it lands on master, drop this arm: the BEGIN/END copy
- * below becomes the fixed code and check_copies.sh guards it.
+ * The decoder before the fix (#264, 2e99a1f84 + e067d6507): it reads each
+ * varint's leading byte, and the magic byte at offset 0, before checking
+ * the buffer length, and it never bounds the decoded prefix and suffix.
+ * The b1-orig sabotage arm runs it and must fail.
  */
 static int
-b1_fixed_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
-	DB *dbp;
-	const DBT *prevKey, *prevData;
-	DBT *compressed, *destKey, *destData;
-{
-	u_int8_t *s, *d;
-	u_int32_t prefix, suffix, size;
-
-	COMPQUIET(dbp, NULL);
-
-	/*
-	 * Check for the magic identifying byte, that tells us that this is a
-	 * compressed duplicate value.
-	 *
-	 * A compressed item comes from a btree page, i.e. from disk, so it is a
-	 * trust boundary: a corrupt or truncated item must be rejected, not
-	 * over-read.  Each __db_decompress_count_int/_int32 below dereferences
-	 * the byte at the current offset, so that offset must be proven < the
-	 * compressed buffer BEFORE the read -- otherwise a short item over-reads
-	 * its lookahead byte (and *s over-reads a zero-length item).
-	 */
-	if (compressed->size < 1)
-		return (EINVAL);
-	s = (u_int8_t*)compressed->data;
-	if (*s == CMP_INT_SPARE_VAL) {
-		++s;
-		size = 1;
-
-		/* Unmarshal prefix and suffix */
-		if (size >= compressed->size)
-			return (EINVAL);
-		size += __db_decompress_count_int(s);
-		if (size > compressed->size)
-			return (EINVAL);
-		s += __db_decompress_int32(s, &prefix);
-
-		if (size >= compressed->size)
-			return (EINVAL);
-		size += __db_decompress_count_int(s);
-		if (size > compressed->size)
-			return (EINVAL);
-		s += __db_decompress_int32(s, &suffix);
-
-		/*
-		 * prefix and suffix are from disk too: bound them before any
-		 * sum, or prefix + suffix and size + suffix wrap and the copies
-		 * below run with a huge length.
-		 */
-#ifndef B1_NO_WRAP_CHECK
-	if (prefix > prevData->size ||
-		    suffix > compressed->size - size ||
-		    suffix > UINT32_MAX - prefix)
-			return (EINVAL);
-#endif
-
-		/* Check destination lengths */
-		destKey->size = prevKey->size;
-		destData->size = prefix + suffix;
-		if (destKey->size > destKey->ulen ||
-			destData->size > destData->ulen)
-			return (DB_BUFFER_SMALL);
-
-		/* Write the key */
-		memcpy(destKey->data, prevKey->data, destKey->size);
-
-		/* Write the prefix */
-		if (prefix > prevData->size)
-			return (EINVAL);
-		d = (u_int8_t*)destData->data;
-		memcpy(d, prevData->data, prefix);
-		d += prefix;
-
-		/* Write the suffix */
-		size += suffix;
-		if (size > compressed->size)
-			return (EINVAL);
-		memcpy(d, s, suffix);
-		s += suffix;
-
-		/* Return bytes read */
-		compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
-		return (0);
-	}
-
-	/* Unmarshal prefix, suffix and data length (s[0] is covered by the
-	 * compressed->size >= 1 check above). */
-	size = __db_decompress_count_int(s);
-	if (size > compressed->size)
-		return (EINVAL);
-	s += __db_decompress_int32(s, &prefix);
-
-	if (size >= compressed->size)
-		return (EINVAL);
-	size += __db_decompress_count_int(s);
-	if (size > compressed->size)
-		return (EINVAL);
-	s += __db_decompress_int32(s, &suffix);
-
-	if (size >= compressed->size)
-		return (EINVAL);
-	size += __db_decompress_count_int(s);
-	if (size > compressed->size)
-		return (EINVAL);
-	s += __db_decompress_int32(s, &destData->size);
-
-	/* As above: bound the on-disk lengths before any sum can wrap. */
-#ifndef B1_NO_WRAP_CHECK
-	if (prefix > prevKey->size ||
-	    suffix > compressed->size - size ||
-	    suffix > UINT32_MAX - prefix ||
-	    destData->size > compressed->size - size - suffix)
-		return (EINVAL);
-#endif
-
-	/* Check destination lengths */
-	destKey->size = prefix + suffix;
-	if (destKey->size > destKey->ulen || destData->size > destData->ulen)
-		return (DB_BUFFER_SMALL);
-
-	/* Write the prefix */
-	if (prefix > prevKey->size)
-		return (EINVAL);
-	d = (u_int8_t*)destKey->data;
-	memcpy(d, prevKey->data, prefix);
-	d += prefix;
-
-	/* Write the suffix */
-	size += suffix;
-	if (size > compressed->size)
-		return (EINVAL);
-	memcpy(d, s, suffix);
-	s += suffix;
-
-	/* Write the data */
-	size += destData->size;
-	if (size > compressed->size)
-		return (EINVAL);
-	memcpy(destData->data, s, destData->size);
-	s += destData->size;
-
-	/* Return bytes read */
-	compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
-	return (0);
-}
-#else
-/* --- BEGIN verbatim copy of __bam_defdecompress from src/btree/bt_compress.c --- */
-int
-__bam_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
+b1_orig_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
 	DB *dbp;
 	const DBT *prevKey, *prevData;
 	DBT *compressed, *destKey, *destData;
@@ -407,8 +262,291 @@ __bam_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
 	compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
 	return (0);
 }
+#endif /* B1_ORIG */
+
+#ifdef B1_NO_WRAP_CHECK
+/*
+ * The engine decoder with the prefix/suffix wrap checks (e067d6507) removed.
+ * The b1-wrap sabotage arm runs it and must fail; keep it in step with the
+ * verbatim copy below apart from the two removed checks.
+ */
+static int
+b1_nowrap_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
+	DB *dbp;
+	const DBT *prevKey, *prevData;
+	DBT *compressed, *destKey, *destData;
+{
+	u_int8_t *s, *d;
+	u_int32_t prefix, suffix, size;
+
+	COMPQUIET(dbp, NULL);
+
+	/*
+	 * Check for the magic identifying byte, that tells us that this is a
+	 * compressed duplicate value.
+	 *
+	 * A compressed item comes from a btree page, i.e. from disk, so it is a
+	 * trust boundary: a corrupt or truncated item must be rejected, not
+	 * over-read.  Each __db_decompress_count_int/_int32 below dereferences
+	 * the byte at the current offset, so that offset must be proven < the
+	 * compressed buffer BEFORE the read -- otherwise a short item over-reads
+	 * its lookahead byte (and *s over-reads a zero-length item).
+	 */
+	if (compressed->size < 1)
+		return (EINVAL);
+	s = (u_int8_t*)compressed->data;
+	if (*s == CMP_INT_SPARE_VAL) {
+		++s;
+		size = 1;
+
+		/* Unmarshal prefix and suffix */
+		if (size >= compressed->size)
+			return (EINVAL);
+		size += __db_decompress_count_int(s);
+		if (size > compressed->size)
+			return (EINVAL);
+		s += __db_decompress_int32(s, &prefix);
+
+		if (size >= compressed->size)
+			return (EINVAL);
+		size += __db_decompress_count_int(s);
+		if (size > compressed->size)
+			return (EINVAL);
+		s += __db_decompress_int32(s, &suffix);
+
+		/*
+		 * prefix and suffix are from disk too: bound them before any
+		 * sum, or prefix + suffix and size + suffix wrap and the copies
+		 * below run with a huge length.
+		 */
+
+		/* Check destination lengths */
+		destKey->size = prevKey->size;
+		destData->size = prefix + suffix;
+		if (destKey->size > destKey->ulen ||
+			destData->size > destData->ulen)
+			return (DB_BUFFER_SMALL);
+
+		/* Write the key */
+		memcpy(destKey->data, prevKey->data, destKey->size);
+
+		/* Write the prefix */
+		if (prefix > prevData->size)
+			return (EINVAL);
+		d = (u_int8_t*)destData->data;
+		memcpy(d, prevData->data, prefix);
+		d += prefix;
+
+		/* Write the suffix */
+		size += suffix;
+		if (size > compressed->size)
+			return (EINVAL);
+		memcpy(d, s, suffix);
+		s += suffix;
+
+		/* Return bytes read */
+		compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
+		return (0);
+	}
+
+	/* Unmarshal prefix, suffix and data length (s[0] is covered by the
+	 * compressed->size >= 1 check above). */
+	size = __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &prefix);
+
+	if (size >= compressed->size)
+		return (EINVAL);
+	size += __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &suffix);
+
+	if (size >= compressed->size)
+		return (EINVAL);
+	size += __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &destData->size);
+
+	/* As above: bound the on-disk lengths before any sum can wrap. */
+
+	/* Check destination lengths */
+	destKey->size = prefix + suffix;
+	if (destKey->size > destKey->ulen || destData->size > destData->ulen)
+		return (DB_BUFFER_SMALL);
+
+	/* Write the prefix */
+	if (prefix > prevKey->size)
+		return (EINVAL);
+	d = (u_int8_t*)destKey->data;
+	memcpy(d, prevKey->data, prefix);
+	d += prefix;
+
+	/* Write the suffix */
+	size += suffix;
+	if (size > compressed->size)
+		return (EINVAL);
+	memcpy(d, s, suffix);
+	s += suffix;
+
+	/* Write the data */
+	size += destData->size;
+	if (size > compressed->size)
+		return (EINVAL);
+	memcpy(destData->data, s, destData->size);
+	s += destData->size;
+
+	/* Return bytes read */
+	compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
+	return (0);
+}
+#endif /* B1_NO_WRAP_CHECK */
+
+/* --- BEGIN verbatim copy of __bam_defdecompress from src/btree/bt_compress.c --- */
+int
+__bam_defdecompress(dbp, prevKey, prevData, compressed, destKey, destData)
+	DB *dbp;
+	const DBT *prevKey, *prevData;
+	DBT *compressed, *destKey, *destData;
+{
+	u_int8_t *s, *d;
+	u_int32_t prefix, suffix, size;
+
+	COMPQUIET(dbp, NULL);
+
+	/*
+	 * Check for the magic identifying byte, that tells us that this is a
+	 * compressed duplicate value.
+	 *
+	 * A compressed item comes from a btree page, i.e. from disk, so it is a
+	 * trust boundary: a corrupt or truncated item must be rejected, not
+	 * over-read.  Each __db_decompress_count_int/_int32 below dereferences
+	 * the byte at the current offset, so that offset must be proven < the
+	 * compressed buffer BEFORE the read -- otherwise a short item over-reads
+	 * its lookahead byte (and *s over-reads a zero-length item).
+	 */
+	if (compressed->size < 1)
+		return (EINVAL);
+	s = (u_int8_t*)compressed->data;
+	if (*s == CMP_INT_SPARE_VAL) {
+		++s;
+		size = 1;
+
+		/* Unmarshal prefix and suffix */
+		if (size >= compressed->size)
+			return (EINVAL);
+		size += __db_decompress_count_int(s);
+		if (size > compressed->size)
+			return (EINVAL);
+		s += __db_decompress_int32(s, &prefix);
+
+		if (size >= compressed->size)
+			return (EINVAL);
+		size += __db_decompress_count_int(s);
+		if (size > compressed->size)
+			return (EINVAL);
+		s += __db_decompress_int32(s, &suffix);
+
+		/*
+		 * prefix and suffix are from disk too: bound them before any
+		 * sum, or prefix + suffix and size + suffix wrap and the copies
+		 * below run with a huge length.
+		 */
+		if (prefix > prevData->size ||
+		    suffix > compressed->size - size ||
+		    suffix > UINT32_MAX - prefix)
+			return (EINVAL);
+
+		/* Check destination lengths */
+		destKey->size = prevKey->size;
+		destData->size = prefix + suffix;
+		if (destKey->size > destKey->ulen ||
+			destData->size > destData->ulen)
+			return (DB_BUFFER_SMALL);
+
+		/* Write the key */
+		memcpy(destKey->data, prevKey->data, destKey->size);
+
+		/* Write the prefix */
+		if (prefix > prevData->size)
+			return (EINVAL);
+		d = (u_int8_t*)destData->data;
+		memcpy(d, prevData->data, prefix);
+		d += prefix;
+
+		/* Write the suffix */
+		size += suffix;
+		if (size > compressed->size)
+			return (EINVAL);
+		memcpy(d, s, suffix);
+		s += suffix;
+
+		/* Return bytes read */
+		compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
+		return (0);
+	}
+
+	/* Unmarshal prefix, suffix and data length (s[0] is covered by the
+	 * compressed->size >= 1 check above). */
+	size = __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &prefix);
+
+	if (size >= compressed->size)
+		return (EINVAL);
+	size += __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &suffix);
+
+	if (size >= compressed->size)
+		return (EINVAL);
+	size += __db_decompress_count_int(s);
+	if (size > compressed->size)
+		return (EINVAL);
+	s += __db_decompress_int32(s, &destData->size);
+
+	/* As above: bound the on-disk lengths before any sum can wrap. */
+	if (prefix > prevKey->size ||
+	    suffix > compressed->size - size ||
+	    suffix > UINT32_MAX - prefix ||
+	    destData->size > compressed->size - size - suffix)
+		return (EINVAL);
+
+	/* Check destination lengths */
+	destKey->size = prefix + suffix;
+	if (destKey->size > destKey->ulen || destData->size > destData->ulen)
+		return (DB_BUFFER_SMALL);
+
+	/* Write the prefix */
+	if (prefix > prevKey->size)
+		return (EINVAL);
+	d = (u_int8_t*)destKey->data;
+	memcpy(d, prevKey->data, prefix);
+	d += prefix;
+
+	/* Write the suffix */
+	size += suffix;
+	if (size > compressed->size)
+		return (EINVAL);
+	memcpy(d, s, suffix);
+	s += suffix;
+
+	/* Write the data */
+	size += destData->size;
+	if (size > compressed->size)
+		return (EINVAL);
+	memcpy(destData->data, s, destData->size);
+	s += destData->size;
+
+	/* Return bytes read */
+	compressed->size = (u_int32_t)(s - (u_int8_t*)compressed->data);
+	return (0);
+}
 /* --- END verbatim copy --- */
-#endif /* B1_FIXED */
 
 #define COMPMAX 16
 #define PREVMAX 8
@@ -470,8 +608,11 @@ void harness(void)
 	destData.size = 0;
 	destData.ulen = ddulen;
 
-#ifdef B1_FIXED
-	(void)b1_fixed_defdecompress(&db, &prevKey, &prevData,
+#if defined(B1_ORIG)
+	(void)b1_orig_defdecompress(&db, &prevKey, &prevData,
+	    &compressed, &destKey, &destData);
+#elif defined(B1_NO_WRAP_CHECK)
+	(void)b1_nowrap_defdecompress(&db, &prevKey, &prevData,
 	    &compressed, &destKey, &destData);
 #else
 	(void)__bam_defdecompress(&db, &prevKey, &prevData,
