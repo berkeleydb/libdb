@@ -27,10 +27,12 @@
  *
  *	After recovery the parent reads every counter and checks the ordering
  *	invariant for each key K:
- *	  1. recovered[K] <= max_acked[K]       -- the surviving value never
- *	     exceeds the highest value any thread was TOLD committed.  A
- *	     recovered value past the highest ack would mean a committed
- *	     write (V+1) survived whose predecessor commit (V) was never
+ *	  1. recovered[K] <= max_acked[K] + 1, and recovered[K] - 1 was acked
+ *	     (or is 0) -- the surviving value is at most one past the highest
+ *	     value any thread was TOLD committed.  The one extra is a write
+ *	     whose commit returned but whose ack the crash (a sibling thread's
+ *	     _exit) cut off.  Anything further would mean a committed write
+ *	     (V+1) survived whose predecessor commit (V) was never
  *	     acknowledged durable -- a committed txn depending on a
  *	     not-durably-committed one.
  *	  2. recovered[K] was an acked value (or 0): because each counter
@@ -306,16 +308,29 @@ verify_after_recovery(viol_out)
 			return (ret);
 		}
 
-		/* Invariant 1: never past the highest acknowledged value. */
-		if (rv > acks->max_acked[k]) {
+		/*
+		 * Invariants 1 and 2: the chain below the surviving value was
+		 * acknowledged.  One write past the highest ack is allowed:
+		 * the crash is a sibling thread's _exit, which can land between
+		 * another thread's commit() returning 0 and its ack().  That
+		 * write committed durably and its ack was cut off, so it may
+		 * survive.  Its predecessor's commit returned before it could
+		 * start (the predecessor's write lock was held to commit), so
+		 * the predecessor must have been acked.  Two or more past the
+		 * highest ack, or a predecessor that was never acked, is a
+		 * committed write that depends on one never acknowledged.
+		 */
+		if (rv > acks->max_acked[k] + 1 ||
+		    (rv == acks->max_acked[k] + 1 &&
+		    !value_was_acked(k, rv - 1))) {
 			fprintf(stderr, "ORDERING VIOLATION key %s: recovered "
-			    "%d > max acked %d -- a committed write survived "
+			    "%d, max acked %d -- a committed write survived "
 			    "whose predecessor commit was never acknowledged\n",
 			    kbuf, rv, acks->max_acked[k]);
 			viol++;
 		}
-		/* Invariant 2: the surviving value was actually acked. */
-		else if (!value_was_acked(k, rv)) {
+		/* The surviving value was acked, or is the one cut off. */
+		else if (rv <= acks->max_acked[k] && !value_was_acked(k, rv)) {
 			fprintf(stderr, "ORDERING VIOLATION key %s: recovered "
 			    "%d was never acknowledged committed -- phantom "
 			    "write\n", kbuf, rv);
