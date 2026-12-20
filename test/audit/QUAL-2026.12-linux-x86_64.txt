@@ -1,0 +1,30 @@
+# v2026.12 qualification: linux-x86_64 (Linux 6.1.0-54-cloud-amd64 x86_64)
+prev: 339e95e3 Merge pull request #230 from berkeleydb/release/2026.10.8
+cand: 508dca6b Merge remote-tracking branch 'origin/fix/macos-mp-condvar' into wip/cand2-2026.12
+
+## gate 4 region signature (default configure)
+  prev: 0x841f4ea8
+  cand: 0x65f477f8
+  db_version: libdb 2026.10.8 (October 30, 2026)
+
+## gate 3 public ABI (handle sizes, soname)
+  cand soname: libdb-2026.1.so
+  handle_sizes: run_handle_sizes.sh: PASS
+
+## new regression tests: previous release / candidate (each from the candidate tree)
+  run_hash_offdup_undo: FAIL / PASS
+  run_bt_split_restart: FAIL / PASS
+  run_cursorcache_exitclean: PASS / PASS
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=0 pass=71 skip=7 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand diag: rc=0 pass=71 skip=7 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand comp: rc=0 pass=71 skip=7 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+
+## done 2026-12-19T23:57:47Z

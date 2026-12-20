@@ -1,6 +1,6 @@
 # DO NOT EDIT: automatically built by dist/s_android.
 # Makefile for building a drop-in replacement of SQLite using
-# libdb 2026.10.8 (October 30, 2026)
+# libdb 2026.12 (December 19, 2026)
 ###################################################################
 LOCAL_PATH := $(call my-dir)
 include $(CLEAR_VARS)
@@ -121,6 +121,7 @@ LOCAL_SRC_FILES := \
 	$(BDB_TOP)/src/heap/heap_stub.c \
 	$(BDB_TOP)/src/hmac/hmac.c \
 	$(BDB_TOP)/src/hmac/sha1.c \
+	$(BDB_TOP)/src/hmac/sha256.c \
 	$(BDB_TOP)/src/lock/lock.c \
 	$(BDB_TOP)/src/lock/lock_deadlock.c \
 	$(BDB_TOP)/src/lock/lock_failchk.c \

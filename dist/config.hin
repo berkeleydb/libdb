@@ -234,6 +234,12 @@
 /* Define to 1 if you have the 'isspace' function. */
 #undef HAVE_ISSPACE
 
+/* Define to 1 if you have the 'crypto' library (-lcrypto). */
+#undef HAVE_LIBCRYPTO
+
+/* Define to 1 if you have the 'ssl' library (-lssl). */
+#undef HAVE_LIBSSL
+
 /* Define to 1 if you have the 'tss2-esys' library (-ltss2-esys). */
 #undef HAVE_LIBTSS2_ESYS
 
@@ -460,7 +466,8 @@
 /* Define to 1 if building the Berkeley DB replication framework. */
 #undef HAVE_REPLICATION_THREADS
 
-/* Define to 1 if building TLS (OpenSSL) support for the Replication Manager. */
+/* Define to 1 if building TLS (OpenSSL) support for the Replication Manager.
+   */
 #undef HAVE_REPMGR_SSL
 
 /* Define to 1 if you have the 'sched_yield' function. */

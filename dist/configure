@@ -3605,11 +3605,11 @@ DB_VERSION_MINOR="1"
 
 DB_VERSION_PATCH="0"
 
-DB_CALVER="2026.10.8"
+DB_CALVER="2026.12"
 
-DB_VERSION_STRING='"libdb 2026.10.8 (October 30, 2026)"'
+DB_VERSION_STRING='"libdb 2026.12 (December 19, 2026)"'
 
-DB_VERSION_FULL_STRING='"libdb 2026.10.8 (October 30, 2026)"'
+DB_VERSION_FULL_STRING='"libdb 2026.12 (December 19, 2026)"'
 
 
 # Process all options before using them.
@@ -20444,7 +20444,7 @@ else case e in #(
 JAVA_TEST=Test.java
 CLASS_TEST=Test.class
 cat << \EOF > $JAVA_TEST
-/* #line 20430 "configure" */
+/* #line 20447 "configure" */
 public class Test {
 }
 EOF
@@ -20739,7 +20739,7 @@ EOF
 if uudecode$EXEEXT Test.uue; then
         ac_cv_prog_uudecode_base64=yes
 else
-        echo "configure: 20725: uudecode had trouble decoding base 64 file 'Test.uue'" >&5
+        echo "configure: 20742: uudecode had trouble decoding base 64 file 'Test.uue'" >&5
         echo "configure: failed file was:" >&5
         cat Test.uue >&5
         ac_cv_prog_uudecode_base64=no
@@ -20871,7 +20871,7 @@ else case e in #(
 JAVA_TEST=Test.java
 CLASS_TEST=Test.class
 cat << \EOF > $JAVA_TEST
-/* #line 20857 "configure" */
+/* #line 20874 "configure" */
 public class Test {
 }
 EOF
@@ -20908,7 +20908,7 @@ JAVA_TEST=Test.java
 CLASS_TEST=Test.class
 TEST=Test
 cat << \EOF > $JAVA_TEST
-/* [#]line 20894 "configure" */
+/* [#]line 20911 "configure" */
 public class Test {
 public static void main (String args[]) {
         System.exit (0);
@@ -28744,21 +28744,97 @@ else
 	ADDITIONAL_OBJS="$ADDITIONAL_OBJS rep_stub${o} repmgr_stub${o}"
 fi
 
-# TLS (OpenSSL) support for the Replication Manager can be enabled.  Off by
-# default so the default build adds no OpenSSL dependency.
+# TLS (OpenSSL) support for the Replication Manager can be enabled.  It is off
+# by default so the default build adds no OpenSSL dependency.  When enabled, we
+# link against the system OpenSSL/LibreSSL (its own license), not vendored code.
 if test "$db_cv_build_tls" = "yes"; then
 	if test "$db_cv_build_replication" != "yes"; then
 		as_fn_error $? "--enable-tls requires replication support." "$LINENO" 5
 	fi
 	ac_fn_c_check_header_compile "$LINENO" "openssl/ssl.h" "ac_cv_header_openssl_ssl_h" "$ac_includes_default"
-	if test "x$ac_cv_header_openssl_ssl_h" != xyes; then
-		as_fn_error $? "--enable-tls requires the OpenSSL development headers (openssl/ssl.h)." "$LINENO" 5
-	fi
-	save_LIBS="$LIBS"
-	LIBS="-lssl -lcrypto $LIBS"
-	cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+if test "x$ac_cv_header_openssl_ssl_h" = xyes
+then :
+
+else case e in #(
+  e) as_fn_error $? "--enable-tls requires the OpenSSL development headers (openssl/ssl.h)." "$LINENO" 5 ;;
+esac
+fi
+
+	{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for EVP_EncryptInit_ex in -lcrypto" >&5
+printf %s "checking for EVP_EncryptInit_ex in -lcrypto... " >&6; }
+if test ${ac_cv_lib_crypto_EVP_EncryptInit_ex+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) ac_check_lib_save_LIBS=$LIBS
+LIBS="-lcrypto  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
-int SSL_CTX_new (); int SSL_library_init ();
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.
+   The 'extern "C"' is for builds by C++ compilers;
+   although this is not generally supported in C code supporting it here
+   has little cost and some practical benefit (sr 110532).  */
+#ifdef __cplusplus
+extern "C"
+#endif
+char EVP_EncryptInit_ex (void);
+int
+main (void)
+{
+return EVP_EncryptInit_ex ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_crypto_EVP_EncryptInit_ex=yes
+else case e in #(
+  e) ac_cv_lib_crypto_EVP_EncryptInit_ex=no ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_crypto_EVP_EncryptInit_ex" >&5
+printf '%s\n' "$ac_cv_lib_crypto_EVP_EncryptInit_ex" >&6; }
+if test "x$ac_cv_lib_crypto_EVP_EncryptInit_ex" = xyes
+then :
+  printf '%s\n' "#define HAVE_LIBCRYPTO 1" >>confdefs.h
+
+  LIBS="-lcrypto $LIBS"
+
+else case e in #(
+  e) as_fn_error $? "--enable-tls requires libcrypto." "$LINENO" 5 ;;
+esac
+fi
+
+	{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for SSL_CTX_new in -lssl" >&5
+printf %s "checking for SSL_CTX_new in -lssl... " >&6; }
+if test ${ac_cv_lib_ssl_SSL_CTX_new+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) ac_check_lib_save_LIBS=$LIBS
+LIBS="-lssl  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.
+   The 'extern "C"' is for builds by C++ compilers;
+   although this is not generally supported in C code supporting it here
+   has little cost and some practical benefit (sr 110532).  */
+#ifdef __cplusplus
+extern "C"
+#endif
+char SSL_CTX_new (void);
 int
 main (void)
 {
@@ -28767,17 +28843,34 @@ return SSL_CTX_new ();
   return 0;
 }
 _ACEOF
-	if ac_fn_c_try_link "$LINENO"
-	then :
-		:
-	else case e in #(
-	  e) as_fn_error $? "--enable-tls requires libssl and libcrypto." "$LINENO" 5 ;;
-	esac
-	fi
-	rm -f core conftest.err conftest.$ac_objext conftest.beam conftest$ac_exeext conftest.$ac_ext
-	LIBS="$save_LIBS"
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_ssl_SSL_CTX_new=yes
+else case e in #(
+  e) ac_cv_lib_ssl_SSL_CTX_new=no ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_ssl_SSL_CTX_new" >&5
+printf '%s\n' "$ac_cv_lib_ssl_SSL_CTX_new" >&6; }
+if test "x$ac_cv_lib_ssl_SSL_CTX_new" = xyes
+then :
+  printf '%s\n' "#define HAVE_LIBSSL 1" >>confdefs.h
+
+  LIBS="-lssl $LIBS"
+
+else case e in #(
+  e) as_fn_error $? "--enable-tls requires libssl." "$LINENO" 5 ;;
+esac
+fi
+
 	LIBSO_LIBS="$LIBSO_LIBS -lssl -lcrypto"
 	printf '%s\n' "#define HAVE_REPMGR_SSL 1" >>confdefs.h
+
 
 	ADDITIONAL_OBJS="$ADDITIONAL_OBJS repmgr_tls${o}"
 fi
