@@ -96,7 +96,9 @@ __crypto_keyfile_open(path, fdp)
 
 	*fdp = -1;
 	if ((fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0)) < 0)
-		return (errno == ELOOP ? EINVAL : __os_get_errno());
+		/* A symlink fails with ELOOP, or EMLINK on FreeBSD. */
+		return (errno == ELOOP || errno == EMLINK ?
+		    EINVAL : __os_get_errno());
 	ret = 0;
 	if (fstat(fd, &sb) != 0)
 		ret = __os_get_errno();
