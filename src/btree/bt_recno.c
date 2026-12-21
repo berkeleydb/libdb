@@ -698,7 +698,7 @@ split:	if ((ret = __bam_rsearch(dbc, &cp->recno, SR_INSERT, 1, &exact)) != 0)
 		ret = t_ret;
 	else if (ret == DB_NEEDSPLIT) {
 		arg = &cp->recno;
-		if ((ret = __bam_split(dbc, arg, NULL)) != 0)
+		if ((ret = __bam_split(dbc, arg)) != 0)
 			goto err;
 		goto split;
 	}
@@ -1411,7 +1411,7 @@ retry:	/* Find the slot for insertion. */
 		(void)__bam_stkrel(dbc, STK_CLRDBC);
 		stack = 0;
 
-		if ((ret = __bam_split(dbc, recnop, NULL)) != 0)
+		if ((ret = __bam_split(dbc, recnop)) != 0)
 			goto err;
 
 		goto retry;
