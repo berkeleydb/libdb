@@ -31,15 +31,25 @@ fi
 for b in "$BUILD" "$OLD_BUILD"; do
 	[ -f "$b/libdb.a" ] || { echo "run_soname_compat.sh: FAIL no $b/libdb.a"; exit 1; }
 done
-lvl() { sed -n 's/^#define[	 ]*DB_VERSION_\(MAJOR\|MINOR\)[	 ]*\([0-9]*\).*/\2/p' "$1/db.h" | tr '\n' . ; }
+# POSIX sed: no \| alternation (FreeBSD's sed read it literally, so both levels
+# came out empty and the runner refused every pair of builds).
+lvl() {
+	awk '$1 == "#define" && ($2 == "DB_VERSION_MAJOR" ||
+	    $2 == "DB_VERSION_MINOR") { printf "%s.", $3 }' "$1/db.h"
+}
+# A static libdb needs the libraries its build was configured with (liburing,
+# libssl, ...), which the build's Makefile records as LIBS.
+libs() { sed -n 's/^LIBS[	 ]*=[	 ]*//p' "$1/Makefile" 2>/dev/null; }
 NEW_LVL=$(lvl "$BUILD"); OLD_LVL=$(lvl "$OLD_BUILD")
 if [ "$NEW_LVL" = "$OLD_LVL" ]; then
 	echo "run_soname_compat.sh: FAIL both builds are level $NEW_LVL; OLD_BUILD must be the previous level"
 	exit 1
 fi
 echo "Compiling soname_compat: new level $NEW_LVL, old level $OLD_LVL"
-"${CC:-cc}" -g -O1 -I"$BUILD" "$SRC" "$BUILD/libdb.a" -lpthread -o "$BUILD/soname_compat_new"
-"${CC:-cc}" -g -O1 -I"$OLD_BUILD" "$SRC" "$OLD_BUILD/libdb.a" -lpthread -o "$BUILD/soname_compat_old"
+"${CC:-cc}" -g -O1 -I"$BUILD" "$SRC" "$BUILD/libdb.a" $(libs "$BUILD") -lpthread \
+    -o "$BUILD/soname_compat_new"
+"${CC:-cc}" -g -O1 -I"$OLD_BUILD" "$SRC" "$OLD_BUILD/libdb.a" $(libs "$OLD_BUILD") -lpthread \
+    -o "$BUILD/soname_compat_old"
 
 [ -d "$HOME_DIR" ] && find "$HOME_DIR" -mindepth 1 -delete
 mkdir -p "$HOME_DIR"

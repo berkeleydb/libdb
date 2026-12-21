@@ -54,13 +54,12 @@ static int __bam_root __P((DBC *, EPG *));
  * __bam_split --
  *	Split a page.
  *
- * PUBLIC: int __bam_split __P((DBC *, void *, db_pgno_t *));
+ * PUBLIC: int __bam_split __P((DBC *, void *));
  */
 int
-__bam_split(dbc, arg, root_pgnop)
+__bam_split(dbc, arg)
 	DBC *dbc;
 	void *arg;
-	db_pgno_t *root_pgnop;
 {
 	BTREE_CURSOR *cp;
 	DB_LOCK metalock, next_lock;
@@ -124,13 +123,9 @@ retry:		if ((ret = (dbc->dbtype == DB_BTREE ?
 			(db_recno_t *)arg, SR_WRPAIR, level, &exact))) != 0)
 			break;
 
-		if (cp->csp[0].page->pgno == root_pgno) {
-			/* we can overshoot the top of the tree. */
+		/* we can overshoot the top of the tree. */
+		if (cp->csp[0].page->pgno == root_pgno)
 			level = cp->csp[0].page->level;
-			if (root_pgnop != NULL)
-				*root_pgnop = root_pgno;
-		} else if (root_pgnop != NULL)
-			*root_pgnop = cp->csp[-1].page->pgno;
 
 		/*
 		 * Split the page if it still needs it (it's possible another
@@ -186,8 +181,6 @@ no_split:		/* Once we've split the leaf page, we're done. */
 		}
 	}
 
-	if (root_pgnop != NULL)
-		*root_pgnop = BAM_ROOT_PGNO(dbc);
 err:
 done:	(void)__LPUT(dbc, metalock);
 	(void)__TLPUT(dbc, next_lock);

@@ -1,0 +1,30 @@
+# v2026.12 qualification: freebsd-aarch64 (FreeBSD 14.5-STABLE arm64)
+prev: 339e95e3 Merge pull request #230 from berkeleydb/release/2026.10.8
+cand: 508dca6b Merge remote-tracking branch 'origin/fix/macos-mp-condvar' into wip/cand2-2026.12
+
+## gate 4 region signature (default configure)
+  prev: 0x56a06689
+  cand: 0x71b97199
+  db_version: libdb 2026.10.8 (October 30, 2026)
+
+## gate 3 public ABI (handle sizes, soname)
+  cand soname: libdb-2026.1.so
+  handle_sizes: run_handle_sizes.sh: PASS
+
+## new regression tests: previous release / candidate (each from the candidate tree)
+  run_hash_offdup_undo: FAIL / PASS
+  run_bt_split_restart: FAIL / PASS
+  run_cursorcache_exitclean: PASS / PASS
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=0 pass=70 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand diag: rc=0 pass=70 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand comp: rc=0 pass=70 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+
+## done 2026-12-20T00:29:44Z

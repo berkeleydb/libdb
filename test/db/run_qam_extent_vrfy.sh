@@ -30,8 +30,9 @@ HOME_DIR=${HOME_DIR:-QAM_EXTENT_VRFY_TESTDIR}
 # 162 s on GitHub's ubuntu-24.04 runners and 181 s on ubuntu-26.04, which timed
 # out at 180 s.  The I/O pattern is what the test exercises; do not shorten it by
 # skipping syncs (DB_NOSYNC + DB_NOFLUSH changed case 2's verdict from
-# DB_VERIFY_BAD to EINVAL).
-TIMEOUT=${TIMEOUT:-600}
+# DB_VERIFY_BAD to EINVAL).  A FreeBSD 14.5 diagnostic build on EBS took 600-640
+# s alone, so the limit is 1200 s.
+TIMEOUT=${TIMEOUT:-1200}
 
 rl_find_lib
 

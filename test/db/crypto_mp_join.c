@@ -42,8 +42,15 @@ set_env_key(DB_ENV *dbenv, const char *pw_or_key)
 	return (dbenv->set_encrypt(dbenv, pw_or_key, DB_ENCRYPT_AES));
 }
 
+/*
+ * Create the env and db and write the record.  The env stays open in the
+ * creator (*envp) while the joiners run: on FreeBSD a process-shared mutex
+ * cannot be locked by a process that maps the region after the process that
+ * initialised it has closed it (KNOWN-ISSUES B3), so a real deployment keeps
+ * one process attached, and so does this test.
+ */
 static int
-create_env(const char *keyarg)
+create_env(const char *keyarg, DB_ENV **envp)
 {
 	DB_ENV *dbenv;
 	DB *db;
@@ -68,7 +75,10 @@ create_env(const char *keyarg)
 	ret = db->put(db, NULL, &key, &data, DB_AUTO_COMMIT);
 	(void)db->close(db, 0);
 done:
-	(void)dbenv->close(dbenv, 0);
+	if (ret == 0)
+		*envp = dbenv;
+	else
+		(void)dbenv->close(dbenv, 0);
 	return (ret);
 }
 
@@ -107,6 +117,7 @@ done:
 int
 main(int argc, char **argv)
 {
+	DB_ENV *creator;
 	const char *keyarg;
 	pid_t pids[64];
 	int i, nproc, st, ret, fail = 0;
@@ -124,7 +135,7 @@ main(int argc, char **argv)
 
 	(void)system("rm -rf " HOME "; mkdir " HOME);
 
-	if ((ret = create_env(keyarg)) != 0) {
+	if ((ret = create_env(keyarg, &creator)) != 0) {
 		printf("VERDICT crypto_mp_join FAIL create ret=%d\n", ret);
 		(void)system("rm -rf " HOME);
 		return (1);

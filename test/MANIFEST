@@ -484,6 +484,7 @@ shape	gate	optional
 db	run_hash_unsorted_cmp
 db	run_crypto_iv_unpredictable
 db	run_hash_split_leak
+db	run_hash_offdup_undo
 db	run_recd_compact
 db	run_recd_handlers
 db	run_upgrade
@@ -512,6 +513,7 @@ db	run_crypto_mp_join
 db	run_soname_compat
 db	run_s5_failchk_spin
 db	run_mutex_stress
+db	run_mutex_mpstress
 db	run_opt_null_sample
 db	run_configure_hostglob
 db	run_mvcc_mtx_doublefree
@@ -521,9 +523,11 @@ db	run_db_verify_multifile
 db	run_qam_readpath_bound
 db	run_curadj_dup_partition
 db	run_cursorcache_adjust
+db	run_bt_split_restart
 db	run_cursorcache_orphan
 db	run_cursorcache_parkcost
 db	run_cursorcache_envuaf
+db	run_cursorcache_exitclean
 db	run_s7_stat_truth
 db	run_s3_mpool_counters
 db	run_s4_mvcc_mtx_reuse
@@ -544,12 +548,22 @@ db	run_mf_discard_order
 # every real cycle is still resolved and no bystander is chosen as a victim,
 # with lockers created and freed on every stripe during each walk.
 db	run_dd_stripes
+# Tuxedo-free XA harness: a minimal test TM drives db_xa_switch (src/xa/*.c)
+# through the full state machine (2PC/rollback/one-phase, two RMs in one global
+# txn, suspend/resume+JOIN, every protocol/arg error code) and multi-process
+# crash recovery (kill -9 after prepare, and mid-commit; recover with
+# xa_recover and resolve in-doubt branches).  Replaces the orphaned xa_direct.
+db	run_xa
 # RFC 0018 repmgr TLS wire-capture: proves the marker is on the wire in
 # cleartext and (on an --enable-tls build) absent under TLS.  Plaintext-only
 # on a default build, so it is CI-safe either way.
 db	run_repmgr_tls_wirecap
 # SKIPs (passes) on a build without --enable-dtrace; see the script header.
 db	run_dtrace_probes
+# Multi-process group commit: N processes share one env, commit DB_TXN_SYNC,
+# the whole group is SIGKILLed mid-commit, and every acked commit must survive
+# recovery (real kill + real fsync, the cross-process lp->commits path).
+db	run_gc_multiproc
 # SKIPs on a build without --enable-compression.  Proves __bam_defdecompress
 # rejects a truncated compressed item instead of over-reading past its end (a
 # corrupt btree page from disk); the over-read faults on a PROT_NONE guard
@@ -712,6 +726,9 @@ sim	test_sim_buggify
 sim	test_sim_torn
 sim	test_sim_stale
 sim	test_sim_enospc
+sim	test_sim_gc_ordering
+sim	test_sim_gc_mixed
+sim	test_sim_gc_fault
 
 # RFC 0007 optimistic read validation.  opt_teeth.sh rebuilds a SABOTAGED
 # library (BH.gen never bumped) and requires the probe to FAIL, so this verdict
