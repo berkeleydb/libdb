@@ -232,9 +232,9 @@ retry:	MUTEX_LOCK(env, old_hp->mtx_hash);
 			 * the buffers we care about are still unlocked and
 			 * unreferenced.
 			 */
-err:			atomic_dec(env, &bhp->ref);
-			BH_CLR_EXCLUSIVE(bhp);
+err:			BH_CLR_EXCLUSIVE(bhp);
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
+			atomic_dec(env, &bhp->ref);
 			if (ret != 0)
 				return (ret);
 			goto retry;

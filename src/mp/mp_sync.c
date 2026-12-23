@@ -677,8 +677,8 @@ __memp_sync_int(env, dbmfp, trickle_max, flags, wrote_totalp, interruptedp)
 		 * dirty, so we can't just write it).
 		 */
 		if (SH_CHAIN_HASNEXT(bhp, vc)) {
-			atomic_dec(env, &bhp->ref);
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
+			atomic_dec(env, &bhp->ref);
 			continue;
 		}
 
@@ -717,8 +717,8 @@ __memp_sync_int(env, dbmfp, trickle_max, flags, wrote_totalp, interruptedp)
 			} else {
 				/* The buffer is being backed up, try again. */
 				if (t_ret == EAGAIN) {
-					atomic_dec(env, &bhp->ref);
 					MUTEX_UNLOCK(env, bhp->mtx_buf);
+					atomic_dec(env, &bhp->ref);
 					continue;
 				}
 				if (ret == 0)
@@ -741,8 +741,8 @@ __memp_sync_int(env, dbmfp, trickle_max, flags, wrote_totalp, interruptedp)
 		 */
 		if (!deferred) {
 			DB_ASSERT(env, atomic_read(&bhp->ref) > 0);
-			atomic_dec(env, &bhp->ref);
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
+			atomic_dec(env, &bhp->ref);
 		} else if (nflight >= MEMP_AIO_WINDOW) {
 			t_ret = __memp_aio_drain(env, dbmp,
 			    dbmp->aio_ctx, aiow, nflight, &ret);
