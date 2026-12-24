@@ -3605,11 +3605,11 @@ DB_VERSION_MINOR="1"
 
 DB_VERSION_PATCH="0"
 
-DB_CALVER="2026.12.21"
+DB_CALVER="2026.12.24"
 
-DB_VERSION_STRING='"libdb 2026.12.21 (December 21, 2026)"'
+DB_VERSION_STRING='"libdb 2026.12.24 (December 24, 2026)"'
 
-DB_VERSION_FULL_STRING='"libdb 2026.12.21 (December 21, 2026)"'
+DB_VERSION_FULL_STRING='"libdb 2026.12.24 (December 24, 2026)"'
 
 
 # Process all options before using them.

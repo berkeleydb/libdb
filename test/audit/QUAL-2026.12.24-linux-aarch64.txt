@@ -1,0 +1,28 @@
+# v2026.12.24 qualification: linux-aarch64 (Linux 6.1.0-54-cloud-arm64 aarch64)
+prev: e42d1fcd Merge pull request #288 from berkeleydb/release/2026.12
+cand: 34995f47 Merge pull request #289 from berkeleydb/fix/s7-unlatch-before-unpin
+
+## gate 4 region signature (default configure)
+  prev: 0x47b3b2d0
+  cand: 0x47b3b2d0
+  db_version: libdb 2026.12.21 (December 21, 2026)
+
+## gate 3 public ABI (handle sizes, soname)
+  cand soname: libdb-2026.1.so
+  handle_sizes: run_handle_sizes.sh: PASS
+
+## new regression tests: previous release / candidate (each from the candidate tree)
+  run_bt_split_restart (S7) fails/runs: prev 0/5, cand 0/5
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=0 pass=69 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand diag: rc=0 pass=69 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+  cand comp: rc=0 pass=69 skip=8 fail=2
+    rep_cmpvote_order: FAIL (12)
+    pre-fix: FAILED as required (bug reproduced)
+
+## done 2026-12-24T15:18:18Z
