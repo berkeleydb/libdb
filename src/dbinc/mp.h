@@ -621,6 +621,15 @@ struct __mpoolfile { /* SHARED */
 /*
  * BH --
  *	Buffer header.
+ *
+ * NB: a thread that holds both a reference (ref) and the buffer latch
+ * (mtx_buf) must release the latch before it drops the reference.  The
+ * reference is what keeps the allocator from evicting the frame, and with it
+ * the latch: once the count falls to zero another thread may reuse the frame
+ * and free mtx_buf with __mutex_free.  MUTEX_UNLOCK is not one atomic store.
+ * A hybrid latch releases its test-and-set word and then, when a thread is
+ * waiting, locks and signals the pthread mutex and condition behind it, so a
+ * frame unpinned first can have that mutex destroyed under the unlock.
  */
 struct __bh { /* SHARED */
 	db_mutex_t	mtx_buf;	/* Shared/Exclusive mutex */

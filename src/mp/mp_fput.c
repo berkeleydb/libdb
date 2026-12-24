@@ -221,9 +221,13 @@ unpin:
 	 * here, if not it will get set again later.  We might race
 	 * and miss setting the priority which would leave it wrong
 	 * for a while.
+	 *
+	 * Our own reference is still counted here: it is dropped only after
+	 * the latch is released (see the BH comment in mp.h), so "more than
+	 * one other reference" reads as a count above 2.
 	 */
 	DB_ASSERT(env, atomic_read(&bhp->ref) != 0);
-	if (atomic_dec(env, &bhp->ref) > 1 || (atomic_read(&bhp->ref) == 1 &&
+	if (atomic_read(&bhp->ref) > 2 || (atomic_read(&bhp->ref) == 2 &&
 	    !F_ISSET(bhp, BH_DIRTY))) {
 		/*
 		 * __memp_pgwrite only has a shared lock while it clears
@@ -233,6 +237,13 @@ unpin:
 		if (F_ISSET(bhp, BH_EXCLUSIVE))
 			BH_CLR_EXCLUSIVE(bhp);
 		MUTEX_UNLOCK(env, bhp->mtx_buf);
+		/*
+		 * The other references may have gone since the test above, in
+		 * which case this put released the last one after all.
+		 */
+		if (atomic_dec(env, &bhp->ref) == 0 &&
+		    !__memp_put_counter_eager())
+			++c_mp->put_counter;
 		return (0);
 	}
 
@@ -248,7 +259,7 @@ unpin:
 	/* The buffer should not be accessed again. */
 #ifdef DIAG_MVCC
 	MUTEX_LOCK(env, hp->mtx_hash);
-	if (BH_REFCOUNT(bhp) == 0)
+	if (BH_REFCOUNT(bhp) == 1)
 		MVCC_MPROTECT(bhp->buf, mfp->pagesize, 0);
 	MUTEX_UNLOCK(env, hp->mtx_hash);
 #endif
@@ -306,6 +317,7 @@ unpin:
 	if (F_ISSET(bhp, BH_EXCLUSIVE))
 		BH_CLR_EXCLUSIVE(bhp);
 	MUTEX_UNLOCK(env, bhp->mtx_buf);
+	atomic_dec(env, &bhp->ref);
 
 	return (ret);
 }

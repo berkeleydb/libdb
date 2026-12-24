@@ -746,8 +746,8 @@ __memp_aio_drain(env, dbmp, aioc, w, n, errp)
 		if (t_ret != 0 && errp != NULL && *errp == 0)
 			*errp = t_ret;
 		DB_ASSERT(env, atomic_read(&w[j].bhp->ref) > 0);
-		atomic_dec(env, &w[j].bhp->ref);
 		MUTEX_UNLOCK(env, w[j].bhp->mtx_buf);
+		atomic_dec(env, &w[j].bhp->ref);
 	}
 	return (n);
 }
