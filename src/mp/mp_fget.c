@@ -432,10 +432,10 @@ xlatch:			if (LF_ISSET(DB_MPOOL_TRY)) {
 		 * search again.
 		 */
 		if (F_ISSET(bhp, BH_THAWED)) {
-thawed:			need_free = (atomic_dec(env, &bhp->ref) == 0);
-			b_incr = 0;
-			MUTEX_UNLOCK(env, bhp->mtx_buf);
+thawed:			MUTEX_UNLOCK(env, bhp->mtx_buf);
 			b_lock = 0;
+			need_free = (atomic_dec(env, &bhp->ref) == 0);
+			b_incr = 0;
 			if (need_free) {
 				MPOOL_REGION_LOCK(env, infop);
 				SH_TAILQ_INSERT_TAIL(&c_mp->free_frozen,
@@ -460,10 +460,10 @@ thawed:			need_free = (atomic_dec(env, &bhp->ref) == 0);
 		    (SH_CHAIN_NEXTP(bhp, vc, __bh)->td_off == bhp->td_off ||
 		    (!dirty && read_lsnp == NULL))) {
 			DB_ASSERT(env, b_incr && BH_REFCOUNT(bhp) != 0);
-			atomic_dec(env, &bhp->ref);
-			b_incr = 0;
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
 			b_lock = 0;
+			atomic_dec(env, &bhp->ref);
+			b_incr = 0;
 			bhp = NULL;
 			goto retry;
 		} else if (dirty && SH_CHAIN_HASNEXT(bhp, vc)) {
@@ -856,12 +856,12 @@ alloc:		/* Allocate a new buffer header and data space. */
 		 */
 		if (flags == DB_MPOOL_NEW) {
 			DB_ASSERT(env, b_incr && BH_REFCOUNT(bhp) != 0);
-			atomic_dec(env, &bhp->ref);
-			b_incr = 0;
 			if (F_ISSET(bhp, BH_EXCLUSIVE))
 				BH_CLR_EXCLUSIVE(bhp);
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
 			b_lock = 0;
+			atomic_dec(env, &bhp->ref);
+			b_incr = 0;
 			bhp = NULL;
 			hp = NULL;
 			goto newpg;
@@ -1109,12 +1109,13 @@ alloc:		/* Allocate a new buffer header and data space. */
 		MUTEX_UNLOCK(env, hp->mtx_hash);
 		h_locked = 0;
 		DB_ASSERT(env, b_incr && BH_REFCOUNT(bhp) > 0);
-		if (atomic_dec(env, &bhp->ref) == 0) {
+		if (BH_REFCOUNT(bhp) == 1) {
 			bhp->priority = MPOOL_CLOCK_DEFAULT;
 			MVCC_MPROTECT(bhp->buf, mfp->pagesize, 0);
 		}
 		BH_CLR_EXCLUSIVE(bhp);
 		MUTEX_UNLOCK(env, bhp->mtx_buf);
+		atomic_dec(env, &bhp->ref);
 
 		bhp = alloc_bhp;
 		DB_ASSERT(env, BH_REFCOUNT(bhp) > 0);
@@ -1186,10 +1187,10 @@ alloc:		/* Allocate a new buffer header and data space. */
 		 * switched locks, we have to go through it all again.
 		 */
 		if (SH_CHAIN_HASNEXT(bhp, vc) && read_lsnp == NULL) {
-			atomic_dec(env, &bhp->ref);
-			b_incr = 0;
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
 			b_lock = 0;
+			atomic_dec(env, &bhp->ref);
+			b_incr = 0;
 			bhp = NULL;
 			goto retry;
 		}
@@ -1307,12 +1308,12 @@ err:	/*
 	    (F_ISSET(bhp, BH_FREED) && !SH_CHAIN_HASNEXT(bhp, vc)));
 
 	if (bhp != NULL) {
-		if (b_incr)
-			atomic_dec(env, &bhp->ref);
 		if (b_lock) {
 			BH_CLR_EXCLUSIVE(bhp);
 			MUTEX_UNLOCK(env, bhp->mtx_buf);
 		}
+		if (b_incr)
+			atomic_dec(env, &bhp->ref);
 	}
 
 	if (h_locked)

@@ -595,10 +595,10 @@ this_buffer:	/*
 				goto next_hb;
 			} else if (ret != 0) {
 				DB_ASSERT(env, BH_REFCOUNT(bhp) > 0);
-				atomic_dec(env, &bhp->ref);
 				DB_ASSERT(env, b_lock);
 				BH_CLR_EXCLUSIVE(bhp);
 				MUTEX_UNLOCK(env, bhp->mtx_buf);
+				atomic_dec(env, &bhp->ref);
 				DB_ASSERT(env, !h_locked);
 				return (ret);
 			}
@@ -638,9 +638,9 @@ this_buffer:	/*
 					return (ret);
 				MUTEX_READLOCK(env, hp->mtx_hash);
 			} else {
-				need_free = (atomic_dec(env, &bhp->ref) == 0);
 				BH_CLR_EXCLUSIVE(bhp);
 				MUTEX_UNLOCK(env, bhp->mtx_buf);
+				need_free = (atomic_dec(env, &bhp->ref) == 0);
 				if (need_free) {
 					MPOOL_REGION_LOCK(env, infop);
 					SH_TAILQ_INSERT_TAIL(&c_mp->free_frozen,
@@ -728,11 +728,11 @@ this_buffer:	/*
 		if (0) {
 next_hb:		if (bhp != NULL) {
 				DB_ASSERT(env, BH_REFCOUNT(bhp) > 0);
-				atomic_dec(env, &bhp->ref);
 				if (b_lock) {
 					BH_CLR_EXCLUSIVE(bhp);
 					MUTEX_UNLOCK(env, bhp->mtx_buf);
 				}
+				atomic_dec(env, &bhp->ref);
 			}
 			if (h_locked)
 				MUTEX_UNLOCK(env, hp->mtx_hash);
@@ -917,9 +917,9 @@ retry_bucket:			MUTEX_LOCK(env, hp->mtx_hash);
 			    SH_CHAIN_HASPREV(bhp, vc) ||
 			    !SH_CHAIN_HASNEXT(bhp, vc) ||
 			    !BH_OBSOLETE(bhp, hp->old_reader, vlsn)) {
-				atomic_dec(env, &bhp->ref);
 				BH_CLR_EXCLUSIVE(bhp);
 				MUTEX_UNLOCK(env, bhp->mtx_buf);
+				atomic_dec(env, &bhp->ref);
 				MUTEX_UNLOCK(env, hp->mtx_hash);
 				continue;
 			}

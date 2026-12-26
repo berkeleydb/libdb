@@ -43,6 +43,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "db.h"
 
@@ -53,6 +54,23 @@
 #define	DEF_ROUNDS	1000
 
 static volatile int failed;
+
+/*
+ * A panic leaves the other writers blocked on latches nobody will release,
+ * so end the process at once rather than wait for the runner's timeout.
+ */
+static void
+on_event(DB_ENV *env, u_int32_t event, void *info)
+{
+	(void)env;
+	(void)info;
+	if (event == DB_EVENT_PANIC) {
+		fprintf(stderr, "FAIL: environment panic\n");
+		printf("bt_split_restart: FAIL (panic)\n");
+		fflush(NULL);
+		_exit(1);
+	}
+}
 
 static void
 set_dbt(DBT *d, void *data, u_int32_t size)
@@ -156,6 +174,7 @@ main(int argc, char **argv)
 	if ((ret = db_env_create(&env, 0)) != 0)
 		return (1);
 	env->set_errfile(env, stderr);
+	(void)env->set_event_notify(env, on_event);
 	if ((ret = env->open(env, argv[1], DB_CREATE | DB_INIT_LOCK |
 	    DB_INIT_MPOOL | DB_THREAD, 0644)) != 0) {
 		fprintf(stderr, "FAIL: env open: %s\n", db_strerror(ret));
