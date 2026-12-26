@@ -485,6 +485,7 @@ db	run_txn_remevent_leak
 db	run_compact_subdb_remove
 db	run_log_emfile_nopanic
 db	run_recover_foreign_file
+db	run_db_config_malformed
 db	run_null_method_slots
 db	run_qam_extent_vrfy
 db	run_qam_inorder_consume
@@ -499,6 +500,7 @@ db	run_mvcc_mtx_doublefree
 db	run_meson_autoconf_parity
 db	run_windows_srclist
 db	run_db_verify_multifile
+db	run_db_load_malformed
 db	run_qam_readpath_bound
 db	run_curadj_dup_partition
 db	run_bt_split_restart
@@ -509,10 +511,14 @@ db	run_m5_fname_cache
 db	run_r2_dup_revive
 db	run_r2_fuzz
 db	run_rep_cmpvote_order
+db	run_inmem_recover
 db	run_bamc_prev_alias
 db	run_truncate_subdb
 db	run_mf_discard_order
 db	run_r1_revive
+# Malformed Replication Manager messages from a client that is not a member
+# of the group.  SKIPs (passes) on a build without the Replication Manager.
+db	run_repmgr_wire_fuzz
 # SKIPs on a build without --enable-compression.  Proves __bam_defdecompress
 # rejects a truncated compressed item instead of over-reading past its end (a
 # corrupt btree page from disk); the over-read faults on a PROT_NONE guard

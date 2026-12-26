@@ -142,9 +142,18 @@ proc repmgr007_sub { method niter tnum largs } {
 	set garbage "abcdefghijklmnopqrstuvwxyz"
 	puts $msock $garbage
 	close $msock
-	set maserrfile [open $testdir/rm7mas.err r]
-	set maserr [read $maserrfile]
-	close $maserrfile
+	# The master's select thread reads the garbage and reports it some
+	# time after we close the socket, so wait for the message.
+	set maserr ""
+	for { set i 0 } { $i < 50 } { incr i } {
+		set maserrfile [open $testdir/rm7mas.err r]
+		set maserr [read $maserrfile]
+		close $maserrfile
+		if { [is_substr $maserr "unexpected msg type"] } {
+			break
+		}
+		tclsleep 1
+	}
 	error_check_good errchk [is_substr $maserr "unexpected msg type"] 1
 
 	error_check_good client2_close [$clientenv2 close] 0
