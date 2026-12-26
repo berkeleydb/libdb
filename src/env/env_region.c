@@ -909,6 +909,16 @@ __env_remove_env(env)
 	infop = env->reginfo;
 	renv = infop->primary;
 
+#ifdef HAVE_CRYPTO
+	/*
+	 * If the regions hold the only copy of an encrypted environment's
+	 * wrapped data key, save it to the key file before they go.  A
+	 * failure is reported there; removal goes on regardless, as it does
+	 * after every other failure here.
+	 */
+	(void)__crypto_keys_save(env);
+#endif
+
 	/*
 	 * Kill the environment, if it's not already dead.
 	 */
@@ -1033,6 +1043,14 @@ __env_remove_file(env)
 
 		/* Skip replication files. */
 		if (strncmp(names[cnt], "__db.rep", 8) == 0)
+			continue;
+
+		/*
+		 * Skip the wrapped data key of an encrypted environment.  The
+		 * databases and logs outlive the regions, and cannot be read
+		 * without it.
+		 */
+		if (strcmp(names[cnt], DB_KEYS_FILE) == 0)
 			continue;
 
 		/*

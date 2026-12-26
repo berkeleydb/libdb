@@ -12,6 +12,7 @@ int __aes_close __P((ENV *, void *));
 int __aes_decrypt __P((ENV *, void *, void *, u_int8_t *, size_t));
 int __aes_encrypt __P((ENV *, void *, void *, u_int8_t *, size_t));
 int __aes_init __P((ENV *, DB_CIPHER *));
+int __crypto_keys_save __P((ENV *));
 int __crypto_env_close __P((ENV *));
 int __crypto_env_refresh __P((ENV *));
 int __crypto_algsetup __P((ENV *, DB_CIPHER *, u_int32_t, int));

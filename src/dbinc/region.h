@@ -121,6 +121,7 @@ extern "C" {
 #define	DB_REGION_PREFIX	"__db"		/* DB file name prefix. */
 #define	DB_REGION_FMT		"__db.%03d"	/* Region file name format. */
 #define	DB_REGION_ENV		"__db.001"	/* Primary environment name. */
+#define	DB_KEYS_FILE		"__db_keys"	/* Wrapped data key. */
 #define IS_DB_FILE(name)	(strncmp(name, DB_REGION_PREFIX,	\
 				    sizeof(DB_REGION_PREFIX) - 1) == 0)
 

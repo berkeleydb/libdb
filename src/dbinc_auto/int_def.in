@@ -678,6 +678,7 @@
 #define	__aes_decrypt __aes_decrypt@DB_VERSION_UNIQUE_NAME@
 #define	__aes_encrypt __aes_encrypt@DB_VERSION_UNIQUE_NAME@
 #define	__aes_init __aes_init@DB_VERSION_UNIQUE_NAME@
+#define	__crypto_keys_save __crypto_keys_save@DB_VERSION_UNIQUE_NAME@
 #define	__crypto_env_close __crypto_env_close@DB_VERSION_UNIQUE_NAME@
 #define	__crypto_env_refresh __crypto_env_refresh@DB_VERSION_UNIQUE_NAME@
 #define	__crypto_algsetup __crypto_algsetup@DB_VERSION_UNIQUE_NAME@
