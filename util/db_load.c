@@ -518,7 +518,7 @@ key_data:	if ((readp->data = malloc(readp->ulen = 1024)) == NULL) {
 			if (checkprint) {
 				if (dbt_rprint(dbenv, readp))
 					goto err;
-				if (ascii_recno &&
+				if (ascii_recno && !G(endodata) &&
 				    dbt_to_recno(dbenv, readp, &datarecno) != 0)
 					goto err;
 
@@ -1055,13 +1055,23 @@ rheader(dbenv, dbp, dbtypep, subdbp, checkprintp, keysp, part_keyp)
 				badnum(dbenv);
 				goto err;
 			}
+			/*
+			 * A partitioned database has at least two partitions.
+			 * The array ends with an entry whose data is NULL, and
+			 * free_keys() stops at the first such entry, so every
+			 * entry must start out that way.
+			 */
+			if (val < 2 || (u_long)val > UINT32_MAX / sizeof(DBT)) {
+				dbp->errx(dbp, DB_STR_A("5594",
+				    "nparts=%ld: invalid number of partitions",
+				    "%ld"), val);
+				goto err;
+			}
 			nparts = (u_int32_t) val;
-			if ((keys =
-			    malloc(nparts * sizeof(DBT))) == NULL) {
+			if ((keys = calloc(nparts, sizeof(DBT))) == NULL) {
 				dbenv->err(dbenv, ENOMEM, NULL);
 				goto err;
 			}
-			keys[nparts - 1].data = NULL;
 			kp = keys;
 			for (i = 1; i < nparts; kp++, i++) {
 				if ((kp->data =
@@ -1237,6 +1247,9 @@ convprintable(dbenv, instr, outstrp)
 				*outstr++ = '\\';
 				continue;
 			}
+			/* Two hex digits follow; the string may end first. */
+			if (instr[0] == '\0' || instr[1] == '\0')
+				return (badend(dbenv));
 			DIGITIZE(*outstr++, *instr, *++instr);
 		} else
 			*outstr++ = *instr;
@@ -1441,12 +1454,20 @@ dbt_to_recno(dbenv, dbt, recnop)
 	DBT *dbt;
 	db_recno_t *recnop;
 {
+	u_long recno;
 	char buf[32];				/* Large enough for 2^64. */
 
+	/* The key is a line of the input, of any length. */
+	if (dbt->size >= sizeof(buf))
+		return (badend(dbenv));
 	memcpy(buf, dbt->data, dbt->size);
 	buf[dbt->size] = '\0';
 
-	return (__db_getulong(dbenv, G(progname), buf, 0, 0, (u_long *)recnop));
+	/* A u_long is wider than a db_recno_t on LP64, so convert via one. */
+	if (__db_getulong(dbenv, G(progname), buf, 0, UINT32_MAX, &recno) != 0)
+		return (1);
+	*recnop = (db_recno_t)recno;
+	return (0);
 }
 
 /*

@@ -520,6 +520,7 @@ db	run_mvcc_mtx_doublefree
 db	run_meson_autoconf_parity
 db	run_windows_srclist
 db	run_db_verify_multifile
+db	run_db_load_malformed
 db	run_qam_readpath_bound
 db	run_curadj_dup_partition
 db	run_cursorcache_adjust
