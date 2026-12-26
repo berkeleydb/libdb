@@ -15,6 +15,7 @@
 #include "dbinc/db_page.h"
 #include "dbinc/crypto.h"
 #include "dbinc/hmac.h"
+#include "dbinc/log.h"
 
 /*
  * __crypto_provider_kek --
@@ -74,6 +75,306 @@ __crypto_provider_kek(env, kek, vsecret, vslen)
 }
 
 /*
+ * The key file, DB_KEYS_FILE in the environment home.
+ *
+ * In wrapping mode the pages and the log are encrypted with a random data
+ * key, which is kept wrapped under the provider's key.  The region holds
+ * the wrapped key for the processes that join, but a region does not outlive
+ * recovery, DB_ENV->remove(), or a DB_PRIVATE environment's close, and the
+ * databases and logs do.  So the wrapped key is also kept in this file, and
+ * whoever creates the region takes the key from the file if it exists.
+ *
+ * The file holds no secret: the same bytes are in the region.  All integers
+ * are big-endian.
+ */
+#define	DB_KEYS_MAGIC	0x44424b59	/* "DBKY" */
+#define	DB_KEYS_VERSION	1
+#define	DB_KEYS_SIZE							\
+	(4 * sizeof(u_int32_t) +					\
+	DB_CRYPTO_SALT_LEN + DB_CRYPTO_VRFY_LEN + DB_CRYPTO_WRAP_LEN)
+
+static int __crypto_keys_orphan __P((ENV *));
+static int __crypto_keys_read __P((ENV *, CIPHER *, int *));
+static int __crypto_keys_write __P((ENV *, CIPHER *, int));
+
+#define	KEYS_PUT32(p, v) do {						\
+	(p)[0] = (u_int8_t)((v) >> 24);					\
+	(p)[1] = (u_int8_t)((v) >> 16);					\
+	(p)[2] = (u_int8_t)((v) >> 8);					\
+	(p)[3] = (u_int8_t)(v);						\
+	(p) += sizeof(u_int32_t);					\
+} while (0)
+#define	KEYS_GET32(p, v) do {						\
+	(v) = ((u_int32_t)(p)[0] << 24) | ((u_int32_t)(p)[1] << 16) |	\
+	    ((u_int32_t)(p)[2] << 8) | (u_int32_t)(p)[3];		\
+	(p) += sizeof(u_int32_t);					\
+} while (0)
+
+/*
+ * __crypto_keys_orphan --
+ *	Refuse to give a new data key to an environment that already has log
+ * files and no key file.  Those logs, and the databases they describe, were
+ * encrypted under a data key that was kept only in a region that no longer
+ * exists.  A new key cannot read them: recovery would fail on the first
+ * record with a checksum error that names the wrong cause, and the new key
+ * file would stay behind.
+ *
+ * Only the log directory is examined.  An environment without logging has
+ * no record of having been used; its databases fail their own checksums
+ * under a new key.
+ */
+static int
+__crypto_keys_orphan(env)
+	ENV *env;
+{
+	int cnt, i, ret;
+	char *dir, **names, *sep;
+	const char *c;
+
+	if ((ret = __db_appname(env,
+	    DB_APP_LOG, LFPREFIX, NULL, &dir)) != 0)
+		return (ret);
+	if ((sep = __db_rpath(dir)) != NULL)
+		*sep = '\0';
+	ret = __os_dirlist(env, sep == NULL ? PATH_DOT : dir, 0, &names, &cnt);
+	__os_free(env, dir);
+	/* No log directory yet: a new environment. */
+	if (ret != 0)
+		return (ret == ENOENT ? 0 : ret);
+	/* Like __log_find(): "log." and digits; "log.db" is a legal name. */
+	for (i = 0; i < cnt; i++) {
+		if (!IS_LOG_FILE(names[i]))
+			continue;
+		for (c = names[i] + sizeof(LFPREFIX) - 1; *c != '\0'; c++)
+			if (!isdigit((u_char)*c))
+				break;
+		if (*c == '\0' && c != names[i] + sizeof(LFPREFIX) - 1)
+			break;
+	}
+	__os_dirfree(env, names, cnt);
+	if (i == cnt)
+		return (0);
+
+	__db_errx(env, DB_STR_A("5600",
+	    "%s is missing: the key that encrypted this environment is lost",
+	    "%s"), DB_KEYS_FILE);
+	return (ENOENT);
+}
+
+/*
+ * __crypto_keys_read --
+ *	Read the key file into the salt, iteration count, verifier, and
+ * wrapped key of "cipher".  Sets *foundp to 0 if there is no key file.  A
+ * key file that exists and cannot be used is an error: the caller must not
+ * go on to make a new data key, which would leave the existing databases
+ * and logs unreadable.
+ */
+static int
+__crypto_keys_read(env, cipher, foundp)
+	ENV *env;
+	CIPHER *cipher;
+	int *foundp;
+{
+	DB_FH *fhp;
+	size_t nr;
+	u_int32_t iters, magic, version;
+	u_int8_t buf[DB_KEYS_SIZE + 1], *p;
+	char *path;
+	int ret, t_ret;
+
+	*foundp = 0;
+	if ((ret = __db_appname(env,
+	    DB_APP_NONE, DB_KEYS_FILE, NULL, &path)) != 0)
+		return (ret);
+	/*
+	 * Only "no such file" means that there is no key file.  Any other
+	 * failure must stop the open: going on would make a new data key.
+	 */
+	if ((ret = __os_exists(env, path, NULL)) != 0) {
+		if (ret == ENOENT)
+			ret = 0;
+		else
+			__db_err(env, ret, "%s", path);
+		goto done;
+	}
+	if ((ret = __os_open(env, path, 0, DB_OSO_RDONLY, 0, &fhp)) != 0) {
+		__db_err(env, ret, "%s", path);
+		goto done;
+	}
+	ret = __os_read(env, fhp, buf, sizeof(buf), &nr);
+	if ((t_ret = __os_closehandle(env, fhp)) != 0 && ret == 0)
+		ret = t_ret;
+	if (ret != 0)
+		goto done;
+
+	p = buf;
+	iters = magic = version = 0;
+	if (nr == DB_KEYS_SIZE) {
+		KEYS_GET32(p, magic);
+		KEYS_GET32(p, version);
+		/* The provider that made the file is recorded, not checked. */
+		p += sizeof(u_int32_t);
+		KEYS_GET32(p, iters);
+	}
+	/*
+	 * The iteration count sets how long the verifier takes to compute,
+	 * so do not take an absurd one from a file.
+	 */
+	if (magic != DB_KEYS_MAGIC || version != DB_KEYS_VERSION ||
+	    iters == 0 || iters > 100 * DB_CRYPTO_KDF_ITERS) {
+		__db_errx(env, DB_STR_A("5597",
+		    "%s: not a key file this release can read", "%s"), path);
+		ret = EINVAL;
+		goto done;
+	}
+	cipher->kdf_iters = iters;
+	memcpy(cipher->salt, p, DB_CRYPTO_SALT_LEN);
+	p += DB_CRYPTO_SALT_LEN;
+	memcpy(cipher->verifier, p, DB_CRYPTO_VRFY_LEN);
+	p += DB_CRYPTO_VRFY_LEN;
+	memcpy(cipher->wrapped_dek, p, DB_CRYPTO_WRAP_LEN);
+	*foundp = 1;
+
+done:	__os_free(env, path);
+	return (ret);
+}
+
+/*
+ * __crypto_keys_write --
+ *	Write the key file from "cipher".  The file appears under its name
+ * only once it is complete and on disk.  If the file already exists it is
+ * left alone: that is an error when "creating" is set, which says that the
+ * caller has just made the data key in "cipher" and so holds a different key
+ * from the file's, and success otherwise.
+ *
+ * NB: callers that are not creating the region must hold the region's mutex,
+ * so that two of them do not write the temporary file at once.
+ */
+static int
+__crypto_keys_write(env, cipher, creating)
+	ENV *env;
+	CIPHER *cipher;
+	int creating;
+{
+	DB_FH *fhp;
+	size_t len, nw;
+	u_int8_t buf[DB_KEYS_SIZE], *p;
+	char *path, *tmp;
+#ifndef DB_WIN32
+	char *sep;
+	int fd;
+#endif
+	int ret, t_ret;
+
+	path = tmp = NULL;
+	if ((ret = __db_appname(env,
+	    DB_APP_NONE, DB_KEYS_FILE, NULL, &path)) != 0)
+		return (ret);
+	if ((ret = __os_exists(env, path, NULL)) == 0) {
+		if (creating) {
+			__db_errx(env, DB_STR_A("5601",
+			    "%s: appeared while the environment was created",
+			    "%s"), DB_KEYS_FILE);
+			ret = EEXIST;
+		}
+		goto done;
+	}
+	if (ret != ENOENT) {
+		__db_err(env, ret, "%s", path);
+		goto done;
+	}
+	len = strlen(path) + sizeof(".tmp");
+	if ((ret = __os_malloc(env, len, &tmp)) != 0)
+		goto done;
+	(void)snprintf(tmp, len, "%s.tmp", path);
+
+	p = buf;
+	KEYS_PUT32(p, DB_KEYS_MAGIC);
+	KEYS_PUT32(p, DB_KEYS_VERSION);
+	KEYS_PUT32(p, cipher->provider);
+	KEYS_PUT32(p, cipher->kdf_iters);
+	memcpy(p, cipher->salt, DB_CRYPTO_SALT_LEN);
+	p += DB_CRYPTO_SALT_LEN;
+	memcpy(p, cipher->verifier, DB_CRYPTO_VRFY_LEN);
+	p += DB_CRYPTO_VRFY_LEN;
+	memcpy(p, cipher->wrapped_dek, DB_CRYPTO_WRAP_LEN);
+
+	/*
+	 * The mode of the region files, which hold the same bytes: every
+	 * user who can create the regions must be able to read this file.
+	 */
+	if ((ret = __os_open(env, tmp, 0,
+	    DB_OSO_CREATE | DB_OSO_TRUNC, env->db_mode, &fhp)) != 0) {
+		__db_err(env, ret, "%s", tmp);
+		goto done;
+	}
+	if ((ret = __os_write(env, fhp, buf, sizeof(buf), &nw)) == 0)
+		ret = __os_fsync(env, fhp);
+	if ((t_ret = __os_closehandle(env, fhp)) != 0 && ret == 0)
+		ret = t_ret;
+	if (ret == 0)
+		ret = __os_rename(env, tmp, path, 0);
+	if (ret != 0) {
+		(void)__os_unlink(env, tmp, 0);
+		goto done;
+	}
+
+#ifndef DB_WIN32
+	/*
+	 * Flush the directory, so that the new name survives a crash as the
+	 * data written under this key will.  Not every system lets a
+	 * directory be flushed; those report EINVAL or EBADF.
+	 */
+	if ((sep = __db_rpath(path)) != NULL)
+		*sep = '\0';
+	if ((fd = open(sep == NULL ? PATH_DOT : path, O_RDONLY, 0)) >= 0) {
+		if (fsync(fd) != 0 &&
+		    (ret = __os_get_errno()) != EINVAL && ret != EBADF)
+			__db_err(env, ret, "%s: fsync", DB_KEYS_FILE);
+		else
+			ret = 0;
+		(void)close(fd);
+	}
+#endif
+
+done:	if (tmp != NULL)
+		__os_free(env, tmp);
+	__os_free(env, path);
+	return (ret);
+}
+
+/*
+ * __crypto_keys_save --
+ *	Write the key file from the region this process is attached to, if
+ * the region holds a wrapped data key and there is no key file.  For a caller
+ * that is about to remove the regions of an environment made by a release
+ * that kept the wrapped data key only there.
+ *
+ * PUBLIC: int __crypto_keys_save __P((ENV *));
+ */
+int
+__crypto_keys_save(env)
+	ENV *env;
+{
+	CIPHER *cipher;
+	REGENV *renv;
+	REGINFO *infop;
+
+	infop = env->reginfo;
+	renv = infop->primary;
+
+	/* The region may be damaged: do not follow an offset outside it. */
+	if (renv->cipher_off == INVALID_ROFF ||
+	    renv->cipher_off > infop->rp->size - sizeof(CIPHER))
+		return (0);
+	cipher = R_ADDR(infop, renv->cipher_off);
+	if (cipher->fmt_version != DB_CRYPTO_FMT_VERIFIER ||
+	    !cipher->dek_wrapped)
+		return (0);
+	return (__crypto_keys_write(env, cipher, 0));
+}
+
+/*
  * __crypto_region_init --
  *	Initialize crypto.  RFC 0019: the region holds a salted PBKDF2 verifier
  *	and (in wrapping mode) a KEK-wrapped data key -- never a cleartext
@@ -94,13 +395,13 @@ __crypto_region_init(env)
 	u_int8_t dek[DB_CRYPTO_DEK_LEN];
 	size_t vslen;
 	u_int32_t iters, wrap;
-	int ret;
+	int found, ret, t_ret;
 
 	dbenv = env->dbenv;
 	infop = env->reginfo;
 	renv = infop->primary;
 	db_cipher = env->crypto_handle;
-	ret = 0;
+	found = ret = 0;
 	vsecret = NULL;
 	vslen = 0;
 
@@ -144,12 +445,40 @@ __crypto_region_init(env)
 		cipher->provider = (dbenv->crypto_provider != NULL) ?
 		    dbenv->crypto_provider->provider_id :
 		    DB_CRYPTO_PROV_PASSWD;
-		if ((ret = __os_csprng(env,
-		    cipher->salt, DB_CRYPTO_SALT_LEN)) != 0)
+		/*
+		 * In wrapping mode, an environment that has been open before
+		 * has a key file.  Take the data key from it: a new one could
+		 * not read what is already there.
+		 */
+		if (wrap &&
+		    (ret = __crypto_keys_read(env, cipher, &found)) != 0)
 			goto done;
-		if ((ret = __db_crypto_make_verifier(env, vsecret, vslen,
-		    cipher->salt, iters, cipher->verifier)) != 0)
-			goto done;
+		if (found) {
+			if ((ret = __db_crypto_make_verifier(env,
+			    vsecret, vslen, cipher->salt,
+			    cipher->kdf_iters, verifier)) != 0)
+				goto done;
+			if (!__db_ct_memeq(verifier,
+			    cipher->verifier, DB_CRYPTO_VRFY_LEN) ||
+			    __db_aes_keyunwrap(env, kek, cipher->wrapped_dek,
+			    DB_CRYPTO_WRAP_LEN, dek) != 0) {
+				__db_errx(env, DB_STR_A("5598",
+		    "%s: the environment was encrypted with a different key",
+				    "%s"), DB_KEYS_FILE);
+				ret = EPERM;
+				goto done;
+			}
+		} else {
+			if (wrap && (ret = __crypto_keys_orphan(env)) != 0)
+				goto done;
+			if ((ret = __os_csprng(env,
+			    cipher->salt, DB_CRYPTO_SALT_LEN)) != 0)
+				goto done;
+			if ((ret = __db_crypto_make_verifier(env,
+			    vsecret, vslen,
+			    cipher->salt, iters, cipher->verifier)) != 0)
+				goto done;
+		}
 #ifdef CRYPTO_REGION_SECRET_SABOTAGE
 		/*
 		 * Sabotage arm (test teeth): put the secret back into the
@@ -161,11 +490,15 @@ __crypto_region_init(env)
 		    vslen < DB_CRYPTO_WRAP_LEN ? vslen : DB_CRYPTO_WRAP_LEN);
 #endif
 		if (wrap) {
-			if ((ret = __os_csprng(env, dek, DB_CRYPTO_DEK_LEN))
-			    != 0)
-				goto done;
-			if ((ret = __db_aes_keywrap(env, kek, dek,
-			    DB_CRYPTO_DEK_LEN, cipher->wrapped_dek)) != 0)
+			/*
+			 * A new environment: make its data key, and put the
+			 * key file on disk before anything is encrypted.
+			 */
+			if (!found && ((ret =
+			    __os_csprng(env, dek, DB_CRYPTO_DEK_LEN)) != 0 ||
+			    (ret = __db_aes_keywrap(env, kek, dek,
+			    DB_CRYPTO_DEK_LEN, cipher->wrapped_dek)) != 0 ||
+			    (ret = __crypto_keys_write(env, cipher, 1)) != 0))
 				goto done;
 			cipher->dek_wrapped = 1;
 			memcpy(db_cipher->dek, dek, DB_CRYPTO_DEK_LEN);
@@ -221,6 +554,21 @@ __crypto_region_init(env)
 			}
 			memcpy(db_cipher->dek, dek, DB_CRYPTO_DEK_LEN);
 			db_cipher->dek_len = DB_CRYPTO_DEK_LEN;
+
+			/*
+			 * An environment created by a release that had no key
+			 * file has its data key only in this region.  Save it.
+			 * A process that may not write the environment
+			 * directory can still use the environment, so failing
+			 * to is reported and is not an error.
+			 */
+			MUTEX_LOCK(env, renv->mtx_regenv);
+			t_ret = __crypto_keys_write(env, cipher, 0);
+			MUTEX_UNLOCK(env, renv->mtx_regenv);
+			if (t_ret != 0)
+				__db_err(env, t_ret, DB_STR_A("5599",
+    "%s: not saved; the data key is lost if the regions are removed",
+				    "%s"), DB_KEYS_FILE);
 		}
 	}
 	ret = db_cipher->init(env, db_cipher);

@@ -58,9 +58,26 @@ interface supplies the key from elsewhere:
   vtable.
 
 The key-file and TPM providers wrap a random 256-bit data-encryption key (DEK)
-with the provider's key-encryption key (KEK) using AES Key Wrap (RFC 3394); the
-wrapped DEK lives in the region. A key rotation re-wraps the DEK rather than
-re-encrypting every page. The password provider keeps its original behaviour
+with the provider's key-encryption key (KEK) using AES Key Wrap (RFC 3394). The
+wrapped DEK is kept in the file `__db_keys` in the environment home, and in the
+region for the processes that join. `__db_keys` holds no secret, but the
+databases and logs cannot be read without it: include it in any backup that
+`DB_ENV->backup()` does not make. A key rotation re-wraps the DEK rather than
+re-encrypting every page.
+
+**In 2026.12.21 and 2026.12.24 the wrapped DEK was kept only in the region.**
+Anything that re-created the region (opening with `DB_RECOVER`, running
+`db_recover`, `DB_ENV->remove()`, closing a `DB_PRIVATE` environment, removing
+the `__db.0*` files) made a new DEK, after which the existing databases and logs
+failed their checksums and could not be read. If you created an environment with
+`set_encrypt_keyfile()`, `set_encrypt_tpm()` or `set_encrypt_provider()` under
+one of those releases, do not run recovery or `DB_ENV->remove()` with that
+release. Install this one first. As long as the region files still exist, the
+first thing this release does to the environment, a plain open, an open with
+`DB_RECOVER`, `db_recover`, or `DB_ENV->remove()`, writes `__db_keys` from the
+region before the region is touched. If the region is already gone, the data
+key is gone with it. Environments encrypted with a password (`set_encrypt()`) were
+never affected. The password provider keeps its original behaviour
 (the page key derives from the password directly), so existing encrypted
 databases open unchanged.
 

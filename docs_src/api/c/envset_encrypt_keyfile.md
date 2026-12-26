@@ -13,7 +13,9 @@ DB_ENV->set_encrypt_keyfile(DB_ENV *dbenv, const char *path, u_int32_t flags);
 
 Encrypt the environment with a key read from a file, instead of one derived from a password (<a href="envset_encrypt.md" class="xref" title="DB_ENV-&gt;set_encrypt()">DB_ENV-&gt;set_encrypt()</a>).
 
-The file must hold exactly 256 bits (32 bytes) of raw key, be owned by the calling user, and be readable by its owner only, with no group or other permission bits. It is checked when this method is called and again when the environment is opened. A symbolic link is refused. The key wraps a random data key held in the region, so the key itself is never stored there. `db_keytool -k` creates a suitable file.
+The file must hold exactly 256 bits (32 bytes) of raw key, be owned by the calling user, and be readable by its owner only, with no group or other permission bits. It is checked when this method is called and again when the environment is opened. A symbolic link is refused. The key wraps a random data key, so the key itself is never stored in the environment. `db_keytool -k` creates a suitable file.
+
+The wrapped data key is kept in the file `__db_keys` in the environment home, which is created when the environment is first opened. That file holds no secret, and it is required: the databases and log files cannot be read without it, even with the key file in hand. `DB_ENV->remove()` leaves it in place and `DB_ENV->backup()` copies it. A backup made any other way must include it.
 
 The `DB_ENV->set_encrypt_keyfile()` method configures a database environment, not only operations performed using the specified <a href="env.md" class="link" title="Chapter 5.  The DB_ENV Handle">DB_ENV</a> handle.
 

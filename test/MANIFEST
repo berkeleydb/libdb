@@ -505,6 +505,7 @@ db	run_handle_sizes
 db	run_crypto_secret_leak
 db	run_crypto_compat
 db	run_crypto_keyfile
+db	run_crypto_dek_persist
 db	run_crypto_tpm
 db	run_crypto_mp_join
 # rfc/0020: a new compatibility level refuses the previous level's region and
