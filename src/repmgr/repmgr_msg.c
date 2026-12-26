@@ -24,6 +24,8 @@ static void marshal_site_key __P((ENV *,
 static int message_loop __P((ENV *, REPMGR_RUNNABLE *));
 static int process_message __P((ENV*, DBT*, DBT*, int));
 static int reject_fwd __P((ENV *, REPMGR_CONNECTION *));
+static void send_gm_reply __P((ENV *,
+    REPMGR_CONNECTION *, u_int32_t, u_int8_t *, u_int32_t));
 static int rescind_pending __P((ENV *,
 	DB_THREAD_INFO *, int, u_int32_t, u_int32_t));
 static int resolve_limbo_int __P((ENV *, DB_THREAD_INFO *));
@@ -115,7 +117,13 @@ message_loop(env, th)
 				    "repmgr deadlock retry"));
 			break;
 		case REPMGR_APP_MESSAGE:
-			ret = dispatch_app_message(env, msg);
+			/*
+			 * Failing to answer the sender, who may have gone
+			 * away, is no reason to stop this thread.
+			 */
+			if ((ret = dispatch_app_message(env,
+			    msg)) == DB_REP_UNAVAIL)
+				ret = 0;
 			conn = msg->v.appmsg.conn;
 			if (conn != NULL) {
 				LOCK_MUTEX(db_rep->mutex);
@@ -184,7 +192,8 @@ dispatch_app_message(env, msg)
 	CHANNEL channel;
 	__repmgr_msg_metadata_args meta;
 	DBT *dbt, *segment;
-	u_int32_t flags, i, size, *uiptr;
+	REPMGR_CONNECTION *conn;
+	u_int32_t flags, i, limit, size, *uiptr;
 	u_int8_t *data;
 	void *ptr;
 	int ret;
@@ -229,12 +238,33 @@ dispatch_app_message(env, msg)
 	DB_ASSERT(env, ret == 0);
 
 	dbt->ulen = dbt->size;
+
+	/*
+	 * The index of segments ends the buffer, and what precedes the index
+	 * is the data.  prepare_input() checked that the index fits in the
+	 * buffer.  Here, check that each segment lies within the data: its
+	 * offset and length come from the peer.
+	 */
+	limit = dbt->size - (2 * APP_MSG_SEGMENT_COUNT(msg->msg_hdr) + 1) *
+	    (u_int32_t)sizeof(u_int32_t);
 	DB_MULTIPLE_INIT(ptr, dbt);
 	for (i = 0; i < APP_MSG_SEGMENT_COUNT(msg->msg_hdr); i++) {
 		segment = &msg->v.appmsg.segments[i];
 		uiptr = ptr;
 		*uiptr = ntohl(*uiptr);
 		uiptr[-1] = ntohl(uiptr[-1]);
+		if (*uiptr > limit || uiptr[-1] > limit - *uiptr) {
+			__db_errx(env, DB_STR_A("5593",
+		    "application message segment %lu lies outside its buffer",
+			    "%lu"), (u_long)i);
+			ret = 0;
+			if ((conn = msg->v.appmsg.conn) != NULL) {
+				LOCK_MUTEX(db_rep->mutex);
+				ret = __repmgr_bust_connection(env, conn);
+				UNLOCK_MUTEX(db_rep->mutex);
+			}
+			return (ret);
+		}
 		DB_MULTIPLE_NEXT(ptr, dbt, data, size);
 		DB_ASSERT(env, data != NULL);
 		DB_INIT_DBT(*segment, data, size);
@@ -687,8 +717,15 @@ serve_join_request(env, ip, msg)
 
 	conn = msg->v.gmdb_msg.conn;
 	dbt = &msg->v.gmdb_msg.request;
-	ret = __repmgr_site_info_unmarshal(env,
-	    &site_info, dbt->data, dbt->size, NULL);
+	/*
+	 * A request that does not parse gets no answer.  The host name is
+	 * stored in buffers of MAXHOSTNAMELEN + 1 bytes.
+	 */
+	if (__repmgr_site_info_unmarshal(env,
+	    &site_info, dbt->data, dbt->size, NULL) != 0 ||
+	    site_info.host.size == 0 ||
+	    site_info.host.size > MAXHOSTNAMELEN + 1)
+		return (0);
 
 	host = site_info.host.data;
 	host[site_info.host.size - 1] = '\0';
@@ -733,8 +770,7 @@ serve_join_request(env, ip, msg)
 	UNLOCK_MUTEX(db_rep->mutex);
 	if (ret != 0)
 		goto err;
-	ret = __repmgr_send_sync_msg(env, conn, REPMGR_JOIN_SUCCESS,
-	    buf, (u_int32_t)len);
+	send_gm_reply(env, conn, REPMGR_JOIN_SUCCESS, buf, (u_int32_t)len);
 	__os_free(env, buf);
 
 err:
@@ -742,11 +778,33 @@ err:
 	if ((t_ret = __repmgr_rlse_master_role(env)) != 0 && ret == 0)
 		ret = t_ret;
 
-	if (ret == DB_REP_UNAVAIL)
-		ret = __repmgr_send_sync_msg(env, conn,
-		    REPMGR_GM_FAILURE, NULL, 0);
+	if (ret == DB_REP_UNAVAIL) {
+		send_gm_reply(env, conn, REPMGR_GM_FAILURE, NULL, 0);
+		ret = 0;
+	}
 
 	return (ret);
+}
+
+/*
+ * Answer a request that arrived on a connection of its own.  A failure to
+ * send is not reported: a requester that has gone away loses its answer,
+ * and that is no reason to stop serving the other sites.
+ */
+static void
+send_gm_reply(env, conn, type, buf, len)
+	ENV *env;
+	REPMGR_CONNECTION *conn;
+	u_int32_t type;
+	u_int8_t *buf;
+	u_int32_t len;
+{
+	int ret;
+
+	if ((ret = __repmgr_send_sync_msg(env, conn, type, buf, len)) != 0)
+		RPRINT(env, (env, DB_VERB_REPMGR_MISC,
+		    "group membership reply %lu not sent: %s",
+		    (u_long)type, db_strerror(ret)));
 }
 
 static int
@@ -769,8 +827,12 @@ serve_remove_request(env, ip, msg)
 
 	conn = msg->v.gmdb_msg.conn;
 	dbt = &msg->v.gmdb_msg.request;
-	ret = __repmgr_site_info_unmarshal(env,
-	    &site_info, dbt->data, dbt->size, NULL);
+	/* Like serve_join_request(), give no answer to what does not parse. */
+	if (__repmgr_site_info_unmarshal(env,
+	    &site_info, dbt->data, dbt->size, NULL) != 0 ||
+	    site_info.host.size == 0 ||
+	    site_info.host.size > MAXHOSTNAMELEN + 1)
+		return (0);
 
 	host = site_info.host.data;
 	host[site_info.host.size - 1] = '\0';
@@ -829,7 +891,8 @@ err:
 	default:
 		return (ret);
 	}
-	return (__repmgr_send_sync_msg(env, conn, type, NULL, 0));
+	send_gm_reply(env, conn, type, NULL, 0);
+	return (0);
 }
 
 /*
@@ -1587,8 +1650,8 @@ reject_fwd(env, conn)
 		len = 0;
 	}
 
-	return (__repmgr_send_sync_msg(env, conn,
-	    msg_type, buf, (u_int32_t)len));
+	send_gm_reply(env, conn, msg_type, buf, (u_int32_t)len);
+	return (0);
 }
 
 /*
