@@ -528,6 +528,7 @@ db	run_cursorcache_orphan
 db	run_cursorcache_parkcost
 db	run_cursorcache_envuaf
 db	run_cursorcache_exitclean
+db	run_mp_dead_evict
 db	run_s7_stat_truth
 db	run_s3_mpool_counters
 db	run_s4_mvcc_mtx_reuse
