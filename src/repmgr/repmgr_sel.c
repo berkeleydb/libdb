@@ -32,6 +32,15 @@ static int __repmgr_send_heartbeat __P((ENV *));
 static int __repmgr_try_one __P((ENV *, int));
 static int resolve_collision __P((ENV *, REPMGR_SITE *, REPMGR_CONNECTION *));
 static int send_version_response __P((ENV *, REPMGR_CONNECTION *));
+static int __repmgr_msg_allowed __P((ENV *,
+    REPMGR_CONNECTION *, __repmgr_msg_hdr_args *));
+
+/*
+ * The most that either part of a handshake or an acknowledgement, or a
+ * request to join or leave the group, can hold: a host name and a few
+ * fixed-size fields.
+ */
+#define	REPMGR_MAX_SMALL_MSG	4096
 
 #define	ONLY_HANDSHAKE(env, conn) do {				     \
 	if (conn->msg_type != REPMGR_HANDSHAKE) {		     \
@@ -708,9 +717,16 @@ __repmgr_read_from_site(env, conn)
 				__os_gettime(env,
 				    &site->last_rcvd_timestamp, 1);
 			}
-			return (conn->reading_phase == SIZES_PHASE ?
-			    prepare_input(env, conn) :
-			    dispatch_msgin(env, conn));
+			if (conn->reading_phase != SIZES_PHASE)
+				return (dispatch_msgin(env, conn));
+			/*
+			 * The peer chose the size of the buffer.  If there is
+			 * no memory for it, drop that peer rather than stop
+			 * serving the others.
+			 */
+			if ((ret = prepare_input(env, conn)) == ENOMEM)
+				ret = DB_REP_UNAVAIL;
+			return (ret);
 
 		default:
 #ifdef EBADF
@@ -762,6 +778,147 @@ __repmgr_read_conn(conn)
 }
 
 /*
+ * __repmgr_msg_allowed --
+ *	Decide whether a message with this header may arrive on this
+ * connection now.  Returns DB_REP_UNAVAIL, which makes the caller drop the
+ * connection, for a message type that is not legal in the connection's
+ * state, or for sizes that no well-formed message of that type has.
+ *
+ * NB: the header comes from the network, and until the handshake completes
+ * it comes from anyone who can reach the listening port.  prepare_input()
+ * allocates from, and indexes with, the header's two words, so nothing may
+ * act on them before this has passed.
+ *
+ * Caller must hold mutex.
+ */
+static int
+__repmgr_msg_allowed(env, conn, hdr)
+	ENV *env;
+	REPMGR_CONNECTION *conn;
+	__repmgr_msg_hdr_args *hdr;
+{
+	DB_REP *db_rep;
+	u_int64_t need;
+	u_int32_t subtype, type;
+	int ok;
+
+	db_rep = env->rep_handle;
+	type = hdr->type;
+	subtype = REPMGR_OWN_MSG_TYPE(*hdr);
+
+	switch (conn->state) {
+	case CONN_CONNECTED:
+	case CONN_NEGOTIATE:
+	case CONN_PARAMETERS:
+		/*
+		 * Until the handshake completes only handshakes are legal,
+		 * plus, once a version is agreed, a request to join or leave
+		 * the group that arrives on a connection of its own.
+		 */
+		ok = type == REPMGR_HANDSHAKE ||
+		    (conn->state == CONN_PARAMETERS &&
+		    type == REPMGR_OWN_MSG &&
+		    (subtype == REPMGR_JOIN_REQUEST ||
+		    subtype == REPMGR_REMOVE_REQUEST) &&
+		    REPMGR_OWN_BUF_SIZE(*hdr) <= REPMGR_MAX_SMALL_MSG);
+		break;
+	case CONN_READY:
+	case CONN_CONGESTED:
+		/*
+		 * An application channel carries application messages and
+		 * the answers to them, and nothing else: the far end of a
+		 * channel need not be a member of the group.  Replication
+		 * traffic is taken only from a site we know.
+		 */
+		if (conn->type == APP_CONNECTION)
+			ok = type == REPMGR_APP_MESSAGE ||
+			    type == REPMGR_APP_RESPONSE ||
+			    type == REPMGR_RESP_ERROR;
+		else if (!IS_KNOWN_REMOTE_SITE(conn->eid))
+			ok = 0;
+		else if (type == REPMGR_OWN_MSG)
+			/*
+			 * A site is told that it was refused only on the
+			 * connection it opened itself.
+			 */
+			ok = subtype == REPMGR_SHARING ||
+			    subtype == REPMGR_PARM_REFRESH ||
+			    (subtype == REPMGR_CONNECT_REJECT && conn ==
+			    SITE_FROM_EID(conn->eid)->ref.conn.out);
+		else
+			ok = type == REPMGR_HEARTBEAT ||
+			    type == REPMGR_PERMLSN ||
+			    type == REPMGR_REP_MESSAGE;
+		break;
+	default:
+		ok = 0;
+		break;
+	}
+	if (!ok)
+		goto bad;
+
+	/*
+	 * Check the sizes and indexes that prepare_input() goes on to use.
+	 * "need" bounds what it will allocate, summed in 64 bits so that it
+	 * cannot wrap where a size_t has 32.
+	 */
+	need = sizeof(REPMGR_MESSAGE) + 2 * sizeof(double);
+	switch (type) {
+	case REPMGR_HANDSHAKE:
+		/* A handshake always names a host. */
+		if (REP_MSG_REC_SIZE(*hdr) == 0)
+			goto bad;
+		/* FALLTHROUGH */
+	case REPMGR_PERMLSN:
+		if (REP_MSG_CONTROL_SIZE(*hdr) > REPMGR_MAX_SMALL_MSG ||
+		    REP_MSG_REC_SIZE(*hdr) > REPMGR_MAX_SMALL_MSG)
+			goto bad;
+		break;
+	case REPMGR_RESP_ERROR:
+		/* The tag indexes the requests this connection awaits. */
+		if (RESP_ERROR_TAG(*hdr) >= conn->aresp)
+			goto bad;
+		break;
+	case REPMGR_APP_MESSAGE:
+		/*
+		 * The buffer ends with the fixed-size metadata, and before
+		 * that an index of words: an end marker, and an offset and
+		 * a length for each segment.  A message may have none.
+		 */
+		if (APP_MSG_BUFFER_SIZE(*hdr) <
+		    __REPMGR_MSG_METADATA_SIZE + sizeof(u_int32_t) ||
+		    APP_MSG_SEGMENT_COUNT(*hdr) >
+		    (APP_MSG_BUFFER_SIZE(*hdr) - __REPMGR_MSG_METADATA_SIZE -
+		    sizeof(u_int32_t)) / (2 * sizeof(u_int32_t)))
+			goto bad;
+		need += (u_int64_t)APP_MSG_SEGMENT_COUNT(*hdr) * sizeof(DBT) +
+		    APP_MSG_BUFFER_SIZE(*hdr);
+		break;
+	case REPMGR_OWN_MSG:
+		if (REPMGR_OWN_BUF_SIZE(*hdr) == 0)
+			goto bad;
+		need += REPMGR_OWN_BUF_SIZE(*hdr);
+		break;
+	case REPMGR_HEARTBEAT:
+	case REPMGR_REP_MESSAGE:
+		need += (u_int64_t)REP_MSG_CONTROL_SIZE(*hdr) +
+		    REP_MSG_REC_SIZE(*hdr);
+		break;
+	default:
+		break;
+	}
+	if ((u_int64_t)(size_t)need != need)
+		goto bad;
+	return (0);
+
+bad:	__db_errx(env, DB_STR_A("5592",
+	    "unexpected msg type %lu (%lu, %lu) in connection state %d",
+	    "%lu %lu %lu %d"), (u_long)type, (u_long)hdr->word1,
+	    (u_long)hdr->word2, conn->state);
+	return (DB_REP_UNAVAIL);
+}
+
+/*
  * Having finished reading the 9-byte message header, figure out what kind of
  * message we're about to receive, and prepare input buffers accordingly.  The
  * header includes enough information for us to figure out how much buffer space
@@ -793,6 +950,9 @@ prepare_input(env, conn)
 	ret = __repmgr_msg_hdr_unmarshal(env, &msg_hdr,
 	    conn->msg_hdr_buf, __REPMGR_MSG_HDR_SIZE, NULL);
 	DB_ASSERT(env, ret == 0);
+
+	if ((ret = __repmgr_msg_allowed(env, conn, &msg_hdr)) != 0)
+		return (ret);
 
 	__repmgr_iovec_init(&conn->iovecs);
 	skip = FALSE;
@@ -869,10 +1029,10 @@ prepare_input(env, conn)
 		 * extend the struct size for the variable-length DBT array at
 		 * the end.
 		 */
-		size = DB_ALIGN((size_t)(sizeof(REPMGR_MESSAGE) +
-		    APP_MSG_SEGMENT_COUNT(msg_hdr) * sizeof(DBT)),
+		control_offset = DB_ALIGN(sizeof(REPMGR_MESSAGE) +
+		    (size_t)APP_MSG_SEGMENT_COUNT(msg_hdr) * sizeof(DBT),
 		    MEM_ALIGN);
-		memsize = size + APP_MSG_BUFFER_SIZE(msg_hdr);
+		memsize = control_offset + APP_MSG_BUFFER_SIZE(msg_hdr);
 		if ((ret = __os_malloc(env, memsize, &membase)) != 0)
 			return (ret);
 		conn->input.rep_message = membase;
@@ -880,15 +1040,15 @@ prepare_input(env, conn)
 		conn->input.rep_message->v.appmsg.conn = conn;
 
 		DB_INIT_DBT(conn->input.rep_message->v.appmsg.buf,
-		    (u_int8_t*)membase + size,
+		    (u_int8_t*)membase + control_offset,
 		    APP_MSG_BUFFER_SIZE(msg_hdr));
 		__repmgr_add_dbt(&conn->iovecs,
 		    &conn->input.rep_message->v.appmsg.buf);
 		break;
 
 	case REPMGR_OWN_MSG:
-		size = sizeof(REPMGR_MESSAGE) + REPMGR_OWN_BUF_SIZE(msg_hdr);
-		if ((ret = __os_malloc(env, size, &membase)) != 0)
+		memsize = sizeof(REPMGR_MESSAGE) + REPMGR_OWN_BUF_SIZE(msg_hdr);
+		if ((ret = __os_malloc(env, memsize, &membase)) != 0)
 			return (ret);
 		conn->input.rep_message = membase;
 		conn->input.rep_message->msg_hdr = msg_hdr;
@@ -902,12 +1062,6 @@ prepare_input(env, conn)
 		 * final handshake, implying that this connection is to be used
 		 * for a one-shot GMDB request.
 		 */
-		if (REPMGR_OWN_BUF_SIZE(msg_hdr) == 0) {
-			__db_errx(env, DB_STR_A("3680",
-			    "invalid own buf size %lu in prepare_input", "%lu"),
-			    (u_long)REPMGR_OWN_BUF_SIZE(msg_hdr));
-			return (DB_REP_UNAVAIL);
-		}
 		DB_INIT_DBT(conn->input.rep_message->v.gmdb_msg.request,
 		    (u_int8_t*)membase + sizeof(REPMGR_MESSAGE),
 		    REPMGR_OWN_BUF_SIZE(msg_hdr));

@@ -514,6 +514,9 @@ db	run_bamc_prev_alias
 db	run_truncate_subdb
 db	run_mf_discard_order
 db	run_r1_revive
+# Malformed Replication Manager messages from a client that is not a member
+# of the group.  SKIPs (passes) on a build without the Replication Manager.
+db	run_repmgr_wire_fuzz
 # SKIPs on a build without --enable-compression.  Proves __bam_defdecompress
 # rejects a truncated compressed item instead of over-reading past its end (a
 # corrupt btree page from disk); the over-read faults on a PROT_NONE guard
