@@ -338,6 +338,20 @@ retry_search:	bhp = NULL;
 				    current_bhp->wired)
 					continue;
 				buffers++;
+				/*
+				 * A buffer of a dead file (removed, or a closed
+				 * temporary or in-memory database) can never
+				 * be read again and is discarded without a
+				 * write, so take it whatever its warmth.
+				 */
+				if (((MPOOLFILE *)R_ADDR(dbmp->reginfo,
+				    current_bhp->mf_offset))->deadfile) {
+					if (bhp != NULL)
+						atomic_dec(env, &bhp->ref);
+					bhp = current_bhp;
+					atomic_inc(env, &bhp->ref);
+					goto this_buffer;
+				}
 				warmth = current_bhp->priority;
 				/*
 				 * COOL-first, scan-resistant selection.  In the
