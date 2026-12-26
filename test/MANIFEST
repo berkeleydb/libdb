@@ -542,6 +542,7 @@ db	run_typed_footprint
 db	run_typed_old_reader
 db	run_typed_util
 db	run_truncate_subdb
+db	run_inmem_recover
 db	run_bamc_prev_alias
 db	run_mf_discard_order
 # The deadlock detector walks the locker stripes one at a time (not all 64 held):
