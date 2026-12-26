@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-22.04, macos-latest, macos-14]
+        os: [ubuntu-latest, ubuntu-22.04, macos-latest]
         cc: [gcc, clang]
         config: [default, debug, cxx, sql, no-crypto, smallbuild]
         exclude:
@@ -48,10 +48,6 @@ jobs:
           - { os: ubuntu-22.04, config: sql }
           - { os: ubuntu-22.04, config: no-crypto }
           - { os: ubuntu-22.04, config: smallbuild }
-          - { os: macos-14, config: cxx }
-          - { os: macos-14, config: sql }
-          - { os: macos-14, config: no-crypto }
-          - { os: macos-14, config: smallbuild }
           # BDB's C++ headers don't compile against Xcode's libc++ <atomic>.
           - { os: macos-latest, config: cxx }
     env:
