@@ -500,6 +500,10 @@ db	run_mvcc_mtx_doublefree
 db	run_meson_autoconf_parity
 db	run_windows_srclist
 db	run_db_verify_multifile
+# DB_ENV->fileid_reset() on a valid database must succeed: the reset passed a
+# cookie with an uninitialised size, so it failed in some callers (db_load -r
+# fileid among them) and not in others.
+db	run_fileid_reset
 db	run_db_load_malformed
 db	run_qam_readpath_bound
 db	run_curadj_dup_partition
