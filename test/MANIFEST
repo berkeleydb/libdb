@@ -558,6 +558,9 @@ db	run_xa
 # cleartext and (on an --enable-tls build) absent under TLS.  Plaintext-only
 # on a default build, so it is CI-safe either way.
 db	run_repmgr_tls_wirecap
+# Malformed Replication Manager messages from a client that is not a member
+# of the group.  SKIPs (passes) on a build without the Replication Manager.
+db	run_repmgr_wire_fuzz
 # SKIPs (passes) on a build without --enable-dtrace; see the script header.
 db	run_dtrace_probes
 # Multi-process group commit: N processes share one env, commit DB_TXN_SYNC,
