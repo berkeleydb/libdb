@@ -524,6 +524,11 @@ db	run_windows_srclist
 db	run_db_verify_multifile
 db	run_db_load_malformed
 db	run_qam_readpath_bound
+# Every access method at every page size: each record must come back from
+# DB->get and from a cursor walk.  A 64KB page is one byte more than a 16-bit
+# page offset holds; a check that read its stored 0 as an offset made a cursor
+# walk of a 64KB hash database return nothing.
+db	run_pagesize_roundtrip
 db	run_curadj_dup_partition
 db	run_cursorcache_adjust
 db	run_bt_split_restart
