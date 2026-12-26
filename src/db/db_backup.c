@@ -734,7 +734,7 @@ __db_backup(dbenv, target, ip, remove_max, flags)
 {
 	ENV *env;
 	int copy_min, ret;
-	char **dir;
+	char **dir, *keys;
 
 	env = dbenv->env;
 	copy_min = 0;
@@ -771,6 +771,25 @@ __db_backup(dbenv, target, ip, remove_max, flags)
 				goto err;
 		}
 	}
+
+	/*
+	 * Copy the wrapped data key of an encrypted environment, if it has
+	 * one: the copied databases and logs cannot be read without it.  An
+	 * update of an older backup needs it as much as a new backup does.
+	 * Only if it exists: backup_data_copy() calls the application's close
+	 * callback even for a file that is not there.
+	 */
+	if ((ret = __db_appname(env,
+	    DB_APP_NONE, DB_KEYS_FILE, NULL, &keys)) != 0)
+		goto err;
+	if ((ret = __os_exists(env, keys, NULL)) == 0)
+		ret = backup_data_copy(dbenv, DB_KEYS_FILE,
+		    env->db_home == NULL ? PATH_DOT : env->db_home, target, 0);
+	else if (ret == ENOENT)
+		ret = 0;
+	__os_free(env, keys);
+	if (ret != 0)
+		goto err;
 
 	/*
 	 * Copy all log files found in the log directory, unless the caller
