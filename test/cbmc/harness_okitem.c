@@ -38,6 +38,17 @@
  *        header + inp[] + several items with room to over-run).  The function
  *        is loop-free.
  *
+ *   SECOND PROPERTY (the guard must not refuse a valid item), harness_64k():
+ *   safety alone is satisfied by a function that refuses everything.  On a
+ *   page of the largest size, 65536 bytes, the first item of a well-formed
+ *   hash page must be accepted.  That size is one more than a db_indx_t
+ *   holds, and the function once held "the end of the first item", which is
+ *   the page size, in a db_indx_t: it became 0, every first item was refused,
+ *   and a cursor walk of a 64KB hash database returned nothing while this
+ *   harness verified.  The safety property cannot see that, and neither can
+ *   a 64-byte page.  -DOKITEM_PREV16_SABOTAGE restores the narrow variable;
+ *   that build of harness_64k must FAIL.
+ *
  * ===========================================================================
  * REAL BUG FOUND, now FIXED (2ca81268a; see test/cbmc/README.md):
  *   __db_ret_okitem's two hash-offpage guards call
@@ -143,6 +154,16 @@ typedef struct __db {
 	u_int32_t flags;
 } DB;
 
+/*
+ * -DOKITEM_PREV16_SABOTAGE: within the copy below, u_int32_t is 16 bits wide,
+ * which is what "prev" was before the fix (a db_indx_t).  The copy stays
+ * verbatim; only the meaning of the type changes.  The copy uses the type for
+ * "prev" and for its index parameter, and the acceptance harness passes
+ * index 0, so the narrowing reaches nothing but "prev".
+ */
+#ifdef OKITEM_PREV16_SABOTAGE
+#define	u_int32_t	u_int16_t
+#endif
 /* --- BEGIN verbatim copy of __db_ret_okitem from src/db/db_ret.c --- */
 static int
 __db_ret_okitem(dbp, h, indx)
@@ -152,8 +173,9 @@ __db_ret_okitem(dbp, h, indx)
 {
 	BKEYDATA *bk;
 	HEAPHDR *hdr;
-	db_indx_t *inp, off, prev;
+	db_indx_t *inp, off;
 	size_t pgsize;
+	u_int32_t prev;
 
 	pgsize = dbp->pgsize;
 	inp = P_INP(dbp, h);
@@ -186,7 +208,7 @@ __db_ret_okitem(dbp, h, indx)
 	case P_HASH:
 		if ((size_t)off + 1 > pgsize)
 			return (DB_PAGE_NOTFOUND);
-		prev = indx == 0 ? (db_indx_t)pgsize : inp[indx - 1];
+		prev = indx == 0 ? (u_int32_t)pgsize : inp[indx - 1];
 		if ((size_t)prev > pgsize || off >= prev)
 			return (DB_PAGE_NOTFOUND);
 		if (HPAGE_PTYPE((u_int8_t *)h + off) == H_OFFPAGE &&
@@ -218,6 +240,9 @@ __db_ret_okitem(dbp, h, indx)
 	return (0);
 }
 /* --- END verbatim copy --- */
+#ifdef OKITEM_PREV16_SABOTAGE
+#undef	u_int32_t
+#endif
 
 #define PGSIZE 64
 u_int32_t nondet_u32(void);
@@ -313,8 +338,8 @@ void harness(void)
 			} else {
 				/* len = LEN_HKEYDATA = (prev-off) - HKEYDATA_SIZE(0),
 				 * data = hk + 1 (HKEYDATA_DATA). */
-				db_indx_t prev = indx == 0 ?
-				    (db_indx_t)PGSIZE : inp[indx - 1];
+				u_int32_t prev = indx == 0 ?
+				    (u_int32_t)PGSIZE : inp[indx - 1];
 				len = (size_t)(prev - off) - HKEYDATA_SIZE(0);
 				data = hk + SSZA(HKEYDATA, data);
 				__CPROVER_assert(__CPROVER_r_ok(data, len),
@@ -335,4 +360,46 @@ void harness(void)
 			}
 		}
 	}
+}
+
+/*
+ * harness_64k --
+ *	A well-formed first item of a hash page of the largest size must be
+ * accepted.  The page is 65536 bytes with two entries (one key/data pair).
+ * Only the item offsets and the first item's type byte matter to the guard,
+ * so they are the only bytes constrained: the key may start anywhere that
+ * leaves it at least one byte of type and one of data below the page end and
+ * above the index array, and its type is any on-page hash item type.
+ */
+#define	PGSIZE_64K	65536
+void harness_64k(void)
+{
+	static u_int8_t page[PGSIZE_64K];
+	DB db;
+	PAGE *h = (PAGE *)page;
+	db_indx_t *inp;
+	u_int32_t off0;
+	u_int8_t type;
+
+	db.pgsize = PGSIZE_64K;
+	db.flags = 0;
+	inp = P_INP(&db, h);
+
+	TYPE(h) = nondet_u32() % 2 == 0 ? P_HASH : P_HASH_UNSORTED;
+	NUM_ENT(h) = 2;
+
+	/* The key: any offset above the two index slots that leaves the
+	 * item its type byte and at least one byte of data. */
+	off0 = nondet_u32();
+	__CPROVER_assume(off0 >= SIZEOF_PAGE + 2 * sizeof(db_indx_t) &&
+	    off0 <= PGSIZE_64K - HKEYDATA_SIZE(0) - 1);
+	inp[0] = (db_indx_t)off0;
+
+	/* An item stored on the page: a key/data item or a duplicate set. */
+	type = (u_int8_t)nondet_u32();
+	__CPROVER_assume(type == H_KEYDATA || type == H_DUPLICATE);
+	page[off0] = type;
+
+	__CPROVER_assert(__db_ret_okitem(&db, h, 0) == 0,
+	    "okitem-live: the first item of a valid 64KB hash page is accepted");
 }

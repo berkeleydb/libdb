@@ -413,3 +413,27 @@ it, a maintainer copies it into place:
 ```sh
 cp test/cbmc/cbmc.yml.workflow .github/workflows/cbmc.yml
 ```
+
+## What the okitem proof did not see (2026-12)
+
+`harness_okitem.c` verified for five months while `__db_ret_okitem()` refused
+the first item of every hash page of 65536 bytes, so that a cursor walk of
+such a database returned nothing. Three things hid it:
+
+- **The property was safety only.** "If the guard accepts an item, the item is
+  on the page" is true of a guard that refuses everything. Nothing required
+  the guard to accept a valid item.
+- **The page was 64 bytes.** The defect was a page size held in a 16-bit
+  variable, which shows only at 65536.
+- **The harness repeated the code.** Its own computation of the expected
+  length narrowed the page size the same way.
+
+`harness_64k` now requires the guard to accept the first well-formed item of a
+64KB hash page, and `okitem-64k-sab` (the 16-bit variable restored) must fail.
+With that variable restored, the safety harness still verifies, which is the
+point.
+
+When you add a harness for a check on input, prove both directions: it
+refuses what is bad, and it accepts what a correct writer produces, at the
+largest size the format allows. The other harnesses here have not been
+reviewed for that.

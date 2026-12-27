@@ -89,6 +89,11 @@ else
 fi
 rm -f "$tmp"
 
+# okitem must also ACCEPT a valid item.  A 64KB page is one byte more than a
+# db_indx_t holds; the guard once held the page size in one and refused the
+# first item of every 64KB hash page.  The safety proof above cannot see that.
+run okitem-64k   harness_okitem.c harness_64k --bounds-check --no-pointer-check
+
 # B1 decompress: the engine decoder (fixed by #264) verifies: no over-read
 # and no over-write on any bounded input.
 run b1-decompress harness_bt_decompress.c harness --unwind 10
@@ -112,6 +117,10 @@ sabotage() {
 # The pre-2ca81268a HPAGE_PTYPE (no parentheses): the real bug okitem found.
 sabotage okitem-sab harness_okitem.c harness -DHPAGE_PTYPE_SABOTAGE \
 	--bounds-check --no-pointer-check --unwind 65
+# The page size held in a db_indx_t: the first item of a 64KB hash page is
+# refused.  The old code MUST FAIL the acceptance property.
+sabotage okitem-64k-sab harness_okitem.c harness_64k -DOKITEM_PREV16_SABOTAGE \
+	--bounds-check --no-pointer-check
 # B1: the decoder before #264 over-read the compressed buffer -- it read
 # each varint's leading byte, and the magic byte at offset 0, BEFORE checking
 # the buffer was long enough.  The old code MUST FAIL.

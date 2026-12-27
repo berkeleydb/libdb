@@ -35,8 +35,9 @@ __db_ret_okitem(dbp, h, indx)
 {
 	BKEYDATA *bk;
 	HEAPHDR *hdr;
-	db_indx_t *inp, off, prev;
+	db_indx_t *inp, off;
 	size_t pgsize;
+	u_int32_t prev;
 
 	pgsize = dbp->pgsize;
 	inp = P_INP(dbp, h);
@@ -92,11 +93,13 @@ __db_ret_okitem(dbp, h, indx)
 		 * length is derived as (prev_off - off) via LEN_HITEM, where
 		 * prev_off is pgsize for indx 0 else inp[indx-1].  Guard the
 		 * subtraction against underflow (prev_off <= off) and against
-		 * a prev_off that itself runs past the page.
+		 * a prev_off that itself runs past the page.  The page size
+		 * does not fit a db_indx_t on a 64KB page, where it would be
+		 * 0 and every first item would look as if it lay beyond it.
 		 */
 		if ((size_t)off + 1 > pgsize)
 			return (DB_PAGE_NOTFOUND);
-		prev = indx == 0 ? (db_indx_t)pgsize : inp[indx - 1];
+		prev = indx == 0 ? (u_int32_t)pgsize : inp[indx - 1];
 		if ((size_t)prev > pgsize || off >= prev)
 			return (DB_PAGE_NOTFOUND);
 		if (HPAGE_PTYPE((u_int8_t *)h + off) == H_OFFPAGE &&
