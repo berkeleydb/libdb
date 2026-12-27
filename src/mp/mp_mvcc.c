@@ -9,6 +9,7 @@
 #include "db_config.h"
 
 #include "db_int.h"
+#include "dbinc/db_page.h"
 #include "dbinc/log.h"
 #include "dbinc/mp.h"
 #include "dbinc/txn.h"
@@ -132,6 +133,7 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 	BH *frozen_bhp;
 	BH_FROZEN_ALLOC *frozen_alloc;
 	DB_FH *fhp;
+	DB_MPOOLFILE dbmf;
 	ENV *env;
 	MPOOL *c_mp;
 	MPOOLFILE *mfp;
@@ -140,6 +142,7 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 	size_t nio;
 	int created, h_locked, ret, t_ret;
 	u_int32_t magic, nbucket, ncache, pagesize;
+	u_int8_t *buf;
 	char filename[100], *real_name;
 
 	env = dbmp->env;
@@ -150,6 +153,7 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 	pagesize = mfp->pagesize;
 	real_name = NULL;
 	fhp = NULL;
+	buf = NULL;
 
 	MVCC_MPROTECT(bhp->buf, pagesize, PROT_READ | PROT_WRITE);
 
@@ -196,6 +200,32 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 	if ((ret = __db_appname(env,
 	    DB_APP_NONE, filename, NULL, &real_name)) != 0)
 		goto err;
+
+	/*
+	 * In an encrypted environment the page leaves the cache as it does for
+	 * its own file: as a copy converted by DB's pgout function, which is
+	 * what encrypts it.  Only DB's own conversion is registered in every
+	 * process that can thaw the page.  A page that was never written has
+	 * no type, page number or LSN; __db_pgin() takes such a page as it is,
+	 * so converting it here could not be undone.  A BH_TRASH buffer is
+	 * converted already: __memp_alloc() has just written it, which converts
+	 * an exclusively held buffer in place, and after a thaw it is read
+	 * from its file again.  The caller holds the buffer exclusively, so
+	 * this needs no hash bucket mutex.
+	 */
+	if (CRYPTO_ON(env) &&
+	    mfp->ftype == DB_FTYPE_SET && !F_ISSET(bhp, BH_TRASH) &&
+	    !(TYPE(bhp->buf) == P_INVALID &&
+	    PGNO(bhp->buf) == PGNO_INVALID && IS_ZERO_LSN(LSN(bhp->buf)))) {
+		if ((ret = __os_malloc(env, pagesize, &buf)) != 0)
+			goto err;
+		memcpy(buf, bhp->buf, pagesize);
+		memset(&dbmf, 0, sizeof(dbmf));
+		dbmf.env = env;
+		dbmf.mfp = mfp;
+		if ((ret = __memp_pg(&dbmf, bhp->pgno, buf, 0)) != 0)
+			goto err;
+	}
 
 	MUTEX_LOCK(env, hp->mtx_hash);
 	h_locked = 1;
@@ -257,7 +287,7 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 
 	/* Write the buffer to the allocated page. */
 	if ((ret = __os_io(env, DB_IO_WRITE, fhp, newpgno, pagesize, 0,
-	    pagesize, bhp->buf, &nio)) != 0)
+	    pagesize, buf == NULL ? bhp->buf : buf, &nio)) != 0)
 		goto err;
 
 	ret = __os_closehandle(env, fhp);
@@ -283,6 +313,12 @@ __memp_bh_freeze(dbmp, infop, hp, bhp, need_frozenp)
 	    DB_MUTEX_SHARED, &frozen_bhp->mtx_buf)) != 0)
 		goto err;
 	F_SET(frozen_bhp, BH_FROZEN);
+	/*
+	 * Remember that the slot holds a converted page.  The region can hold
+	 * headers frozen by a release that wrote every page as it was.
+	 */
+	if (buf != NULL)
+		F_SET(frozen_bhp, BH_CALLPGIN);
 	BH_CLR_EXCLUSIVE(frozen_bhp);
 	((BH_FROZEN_PAGE *)frozen_bhp)->spgno = newpgno;
 
@@ -345,6 +381,8 @@ err:		if (fhp != NULL &&
 	}
 	if (real_name != NULL)
 		__os_free(env, real_name);
+	if (buf != NULL)
+		__os_free(env, buf);
 	if (ret != 0 && ret != EBUSY && ret != ENOMEM)
 		__db_err(env, ret, "__memp_bh_freeze");
 
@@ -380,6 +418,7 @@ __memp_bh_thaw(dbmp, infop, hp, frozen_bhp, alloc_bhp)
 	BH *frozen_bhp, *alloc_bhp;
 {
 	DB_FH *fhp;
+	DB_MPOOLFILE dbmf;
 	ENV *env;
 #ifdef DIAGNOSTIC
 	DB_LSN vlsn;
@@ -429,7 +468,7 @@ __memp_bh_thaw(dbmp, infop, hp, frozen_bhp, alloc_bhp)
 		alloc_bhp->mtx_buf = mutex;
 		MUTEX_LOCK(env, alloc_bhp->mtx_buf);
 		atomic_init(&alloc_bhp->ref, 1);
-		F_CLR(alloc_bhp, BH_FROZEN);
+		F_CLR(alloc_bhp, BH_FROZEN | BH_CALLPGIN);
 	}
 
 	/*
@@ -470,6 +509,34 @@ __memp_bh_thaw(dbmp, infop, hp, frozen_bhp, alloc_bhp)
 		if ((ret = __os_io(env, DB_IO_READ, fhp,
 		    spgno, pagesize, 0, pagesize, alloc_bhp->buf, &nio)) != 0)
 			goto err;
+		/*
+		 * Undo the conversion __memp_bh_freeze() did, which also
+		 * verifies the page's MAC.  A failed MAC is logged, and the
+		 * log's mutexes come before a hash bucket's, so the bucket is
+		 * unlocked meanwhile.  Nothing else can reach either buffer:
+		 * the frozen one is held exclusively and the new one is not
+		 * in the bucket yet.  The freezer file can change, though, so
+		 * its free list is read again.
+		 */
+		if (F_ISSET(frozen_bhp, BH_CALLPGIN)) {
+			MUTEX_UNLOCK(env, hp->mtx_hash);
+			h_locked = 0;
+			memset(&dbmf, 0, sizeof(dbmf));
+			dbmf.env = env;
+			dbmf.mfp = mfp;
+			if ((ret = __memp_pg(&dbmf,
+			    frozen_bhp->pgno, alloc_bhp->buf, 1)) != 0)
+				goto err;
+			MUTEX_LOCK(env, hp->mtx_hash);
+			h_locked = 1;
+			if ((ret = __os_seek(env,
+			    fhp, 0, 0, sizeof(u_int32_t))) != 0 ||
+			    (ret = __os_read(env, fhp,
+			    &freepgno, sizeof(db_pgno_t), &nio)) != 0 ||
+			    (ret = __os_read(env, fhp,
+			    &maxpgno, sizeof(db_pgno_t), &nio)) != 0)
+				goto err;
+		}
 	}
 
 	/*
