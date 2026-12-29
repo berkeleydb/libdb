@@ -509,6 +509,9 @@ db	run_crypto_keyfile
 db	run_crypto_dek_persist
 db	run_crypto_tpm
 db	run_crypto_mp_join
+# The freezer files of an encrypted multiversion environment held decrypted
+# pages, and a page changed there was handed to the reader unchecked.
+db	run_crypto_freezer
 # rfc/0020: a new compatibility level refuses the previous level's region and
 # reads its databases and logs.  SKIPs unless OLD_BUILD points at a build of
 # the previous level.
