@@ -1,0 +1,28 @@
+old = libdb 2026.12.24 (December 24, 2026)
+new = libdb 2026.12.26 (December 26, 2026)
+--- 1. first action: plain open
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   get: ok  __db_keys=[-rw-r----- 104 bytes]
+   then DB_RECOVER: recoverget: ok 
+--- 2. first action: open with DB_RECOVER
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   recoverget: ok  __db_keys=[-rw-r----- 104 bytes]
+--- 3. first action: db_recover (which has no key)
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   db_recover rc=1 db_recover: BDB2530 Ignoring log file: /home/admin/migdir/u/log.0000000001: magic number 3 __db_keys=[-rw-r----- 104 bytes]
+   then DB_RECOVER with the key: recoverget: ok 
+--- 4. first action: DB_ENV->remove() with the key file configured
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   remove: ok  regions=0 __db_keys=[-rw-r----- 104 bytes]
+   then open and read: get: ok 
+--- 5. first action: DB_ENV->remove() with NO key configured
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   removenokey: ok  regions=0 __db_keys=[-rw-r----- 104 bytes]
+   then open and read: get: ok 
+--- 6. regions removed before the new release ever ran (the key is lost)
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   BDB5600 __db_keys is missing: the key that encrypted this environment is lost BDB1546 unable to join the environment get: open failed: No such file or __db_keys files=0
+--- 7. control: what 2026.12.24 itself does after its own DB_RECOVER
+   2026.12.24 wrote the record: put: ok  regions=3 __db_keys=[]
+   BDB2533 log record checksum mismatch BDB2527 Invalid log file: log.0000000001: BDB0092 Unknown error: -1 BDB0061 PANIC: BDB0092 Unknown error: -1 BDB1
+MIG26 DONE

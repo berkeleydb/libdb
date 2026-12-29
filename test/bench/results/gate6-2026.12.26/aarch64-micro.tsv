@@ -1,0 +1,733 @@
+arm	rep	test	desc	ops_per_s
+cand	1	1	1000000 cursor allocations	12102435.01
+cand	1	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2218770.80
+cand	1	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1571091.91
+cand	1	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2903.02
+cand	1	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2876.20
+cand	1	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2223704.69
+cand	1	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1584786.05
+cand	1	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3960.92
+cand	1	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3944.14
+cand	1	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3950.12
+cand	1	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3931.00
+cand	1	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2876.50
+cand	1	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2842.74
+cand	1	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	420690.22
+cand	1	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318120.49
+cand	1	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	421709.43
+cand	1	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318724.79
+cand	1	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4632018.55
+cand	1	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3595684.03
+cand	1	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5200881.45
+cand	1	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3841614.83
+cand	1	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2532875.46
+cand	1	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4615379.64
+cand	1	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3608758.60
+cand	1	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5266883.52
+cand	1	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3828130.71
+cand	1	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2517466.81
+cand	1	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	798926.24
+cand	1	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	382317.07
+cand	1	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2766940.59
+cand	1	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	771866.99
+cand	1	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1224125.06
+cand	1	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1459172.36
+cand	1	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1881679.96
+cand	1	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1766784.45
+cand	1	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	778743.42
+cand	1	37	1000000 Btree database get of cached key/data item	3477317.46
+cand	1	38	1000000 Hash database get of cached key/data item	3275069.84
+cand	1	39	1000000 Heap database get of cached key/data item	4929119.26
+cand	1	40	1000000 Queue database get of cached key/data item	3241722.26
+cand	1	41	1000000 Recno database get of cached key/data item	3979925.26
+cand	1	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	36264292.54
+cand	1	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	140407.04
+cand	1	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3462124.36
+cand	1	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	914177.89
+cand	1	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1298514.11
+cand	1	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	914544.92
+cand	1	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	432692.89
+cand	1	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2488026.37
+cand	1	50	1000000 Btree database in-order put of 10/20 byte key/data items	2048428.96
+cand	1	51	100000 Hash database in-order put of 10/20 byte key/data items	407186.02
+cand	1	52	1000000 Heap database in-order put of 10/20 byte key/data items	3633272.05
+cand	1	53	1000000 Queue database in-order put of 10/20 byte key/data items	3374377.01
+cand	1	54	1000000 Recno database in-order put of 10/20 byte key/data items	1250203.16
+cand	1	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	988668.87
+cand	1	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	821798.70
+cand	1	57	10000 Btree named in-memory database open/close pairs	1053296.82
+cand	1	58	10000 Hash named in-memory database open/close pairs	1013171.23
+cand	1	59	10000 Heap named in-memory database open/close pairs	1086838.39
+cand	1	60	10000 Queue named in-memory database open/close pairs	1118693.37
+cand	1	61	10000 Recno named in-memory database open/close pairs	1033805.44
+cand	1	62	10000 Btree database open/close pairs	92031.88
+cand	1	63	10000 Hash database open/close pairs	90420.00
+cand	1	64	10000 Heap database open/close pairs	91255.03
+cand	1	65	10000 Queue database open/close pairs	91414.36
+cand	1	66	10000 Recno database open/close pairs	91273.35
+cand	1	67	10000 Btree sub-database open/close pairs	54336.60
+cand	1	68	10000 Hash sub-database open/close pairs	54031.57
+cand	1	69	10000 Recno sub-database open/close pairs	54255.53
+cand	1	70	10000 Btree in-memory database open/close pairs	709874.35
+cand	1	71	10000 Hash in-memory database open/close pairs	655136.27
+cand	1	72	10000 Heap in-memory database open/close pairs	720409.19
+cand	1	73	10000 Queue in-memory database open/close pairs	775674.84
+cand	1	74	10000 Recno in-memory database open/close pairs	718184.43
+cand	1	75	100000 Btree database put of 10 byte key, 204800 byte data	49573.57
+cand	1	76	100000 Hash database put of 10 byte key, 204800 byte data	64774.89
+cand	1	77	100000 Heap database put of key, 204800 byte data	4540.85
+cand	1	78	100000 Recno database put of key, 204800 byte data	48372.86
+cand	1	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	74345.50
+cand	1	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	73444.13
+cand	1	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	87625.14
+cand	1	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	75855.25
+cand	1	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74135.75
+cand	1	84	1000000 Btree database put of 10 byte key, 20 byte data	2550038.12
+cand	1	85	1000000 Hash database put of 10 byte key, 20 byte data	2336639.68
+cand	1	86	1000000 Heap database put of key, 20 byte data	2669193.50
+cand	1	87	1000000 Queue database put of key, 20 byte data	2820047.15
+cand	1	88	1000000 Recno database put of key, 20 byte data	2173813.80
+cand	1	89	recovery after 1000000 transactions	932085.46
+cand	1	90	1000000 empty transaction start/abort pairs	5279329.31
+cand	1	91	1000000 empty transaction start/commit pairs	4881096.49
+cand	1	92	100000 transactions write nosync commit pairs	892156.16
+cand	1	93	100000 replicated transactions write nosync commit pairs	678058.04
+cand	1	94	10000 transactions write synchronous commit pairs	139844.49
+cand	1	95	10000 replicated transactions write synchronous commit pairs	130194.77
+cand	1	96	100000 replicated transactions write write-nosync commit pairs	364645.44
+cand	1	97	100000 transactions write write-nosync commit pairs	424814.25
+cand	1	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	65187.82
+cand	1	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	80062.71
+cand	1	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	54993.55
+cand	1	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51282.87
+cand	1	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	91894.70
+cand	1	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	96096.93
+cand	1	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	90393.93
+cand	1	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	87609.17
+cand	1	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	24932.07
+cand	1	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	38353.19
+cand	1	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1788396.88
+cand	1	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1657330.37
+cand	1	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	122775.01
+cand	1	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	113244.00
+cand	1	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	85735.79
+cand	1	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	122661.76
+cand	1	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	91120.08
+cand	1	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	122231.91
+cand	1	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	396330.42
+cand	1	117	100000000 mutex lock-unlock pairs of 0 threads	42681089.46
+cand	1	118	100000000 mutex lock-unlock pairs of 1 thread	42700608.53
+cand	1	119	100000000 mutex lock-unlock pairs of 2 threads	4231704.97
+cand	1	120	100000000 mutex lock-unlock pairs of 4 threads	1089288.02
+cand	1	121	100000000 mutex lock-unlock pairs of 8 threads	343833.96
+cand	1	122	100000000 mutex lock-unlock pairs of 64 threads	5309.24
+prev	1	1	1000000 cursor allocations	12416653.22
+prev	1	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2186748.31
+prev	1	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1586797.84
+prev	1	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2882.81
+prev	1	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2862.30
+prev	1	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2244668.91
+prev	1	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1596169.19
+prev	1	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	4015.10
+prev	1	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3984.42
+prev	1	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3985.98
+prev	1	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3942.53
+prev	1	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2873.30
+prev	1	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2861.46
+prev	1	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	423201.07
+prev	1	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318376.03
+prev	1	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	423332.75
+prev	1	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	317713.18
+prev	1	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4733517.18
+prev	1	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3599796.25
+prev	1	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5239143.32
+prev	1	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3840788.56
+prev	1	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2548012.19
+prev	1	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4685302.30
+prev	1	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3626311.50
+prev	1	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5275391.25
+prev	1	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3849382.89
+prev	1	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2532328.98
+prev	1	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	801320.58
+prev	1	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	256970.32
+prev	1	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2691717.58
+prev	1	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	772588.56
+prev	1	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1161318.79
+prev	1	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1421827.90
+prev	1	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1848189.70
+prev	1	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1738344.40
+prev	1	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	776258.90
+prev	1	37	1000000 Btree database get of cached key/data item	3461249.58
+prev	1	38	1000000 Hash database get of cached key/data item	3289527.79
+prev	1	39	1000000 Heap database get of cached key/data item	4922543.77
+prev	1	40	1000000 Queue database get of cached key/data item	3301474.11
+prev	1	41	1000000 Recno database get of cached key/data item	3990343.37
+prev	1	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	35447960.41
+prev	1	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	141861.88
+prev	1	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3443870.08
+prev	1	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	940720.50
+prev	1	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1390741.28
+prev	1	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	936296.27
+prev	1	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	436070.72
+prev	1	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2524844.47
+prev	1	50	1000000 Btree database in-order put of 10/20 byte key/data items	1954174.61
+prev	1	51	100000 Hash database in-order put of 10/20 byte key/data items	296414.86
+prev	1	52	1000000 Heap database in-order put of 10/20 byte key/data items	3355952.45
+prev	1	53	1000000 Queue database in-order put of 10/20 byte key/data items	335800.57
+prev	1	54	1000000 Recno database in-order put of 10/20 byte key/data items	1246017.42
+prev	1	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	981466.96
+prev	1	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	810450.27
+prev	1	57	10000 Btree named in-memory database open/close pairs	1036806.64
+prev	1	58	10000 Hash named in-memory database open/close pairs	1005227.18
+prev	1	59	10000 Heap named in-memory database open/close pairs	1085776.33
+prev	1	60	10000 Queue named in-memory database open/close pairs	1103387.40
+prev	1	61	10000 Recno named in-memory database open/close pairs	1037775.01
+prev	1	62	10000 Btree database open/close pairs	94534.94
+prev	1	63	10000 Hash database open/close pairs	94102.59
+prev	1	64	10000 Heap database open/close pairs	95304.35
+prev	1	65	10000 Queue database open/close pairs	95755.17
+prev	1	66	10000 Recno database open/close pairs	94142.46
+prev	1	67	10000 Btree sub-database open/close pairs	55880.91
+prev	1	68	10000 Hash sub-database open/close pairs	55973.80
+prev	1	69	10000 Recno sub-database open/close pairs	56489.52
+prev	1	70	10000 Btree in-memory database open/close pairs	68290.15
+prev	1	71	10000 Hash in-memory database open/close pairs	510516.64
+prev	1	72	10000 Heap in-memory database open/close pairs	68860.56
+prev	1	73	10000 Queue in-memory database open/close pairs	581023.76
+prev	1	74	10000 Recno in-memory database open/close pairs	68517.55
+prev	1	75	100000 Btree database put of 10 byte key, 204800 byte data	49943.09
+prev	1	76	100000 Hash database put of 10 byte key, 204800 byte data	67144.24
+prev	1	77	100000 Heap database put of key, 204800 byte data	3730.91
+prev	1	78	100000 Recno database put of key, 204800 byte data	48766.31
+prev	1	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	73848.67
+prev	1	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	71987.27
+prev	1	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	85731.18
+prev	1	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	74653.25
+prev	1	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74122.44
+prev	1	84	1000000 Btree database put of 10 byte key, 20 byte data	2549908.08
+prev	1	85	1000000 Hash database put of 10 byte key, 20 byte data	2370392.85
+prev	1	86	1000000 Heap database put of key, 20 byte data	2425283.09
+prev	1	87	1000000 Queue database put of key, 20 byte data	2873753.15
+prev	1	88	1000000 Recno database put of key, 20 byte data	2178302.80
+prev	1	89	recovery after 1000000 transactions	935793.35
+prev	1	90	1000000 empty transaction start/abort pairs	5182313.80
+prev	1	91	1000000 empty transaction start/commit pairs	4829727.94
+prev	1	92	100000 transactions write nosync commit pairs	918543.56
+prev	1	93	100000 replicated transactions write nosync commit pairs	712519.68
+prev	1	94	10000 transactions write synchronous commit pairs	140890.71
+prev	1	95	10000 replicated transactions write synchronous commit pairs	130086.38
+prev	1	96	100000 replicated transactions write write-nosync commit pairs	369986.68
+prev	1	97	100000 transactions write write-nosync commit pairs	429712.01
+prev	1	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	54092.53
+prev	1	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	71995.80
+prev	1	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	57262.59
+prev	1	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51801.39
+prev	1	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	90020.59
+prev	1	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	93983.90
+prev	1	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	89664.55
+prev	1	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	86856.30
+prev	1	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	16941.78
+prev	1	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	31807.56
+prev	1	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1793721.97
+prev	1	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1668307.17
+prev	1	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	108618.67
+prev	1	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	105067.18
+prev	1	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	70682.57
+prev	1	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	108616.55
+prev	1	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	73671.55
+prev	1	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	110921.31
+prev	1	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	266105.38
+prev	1	117	100000000 mutex lock-unlock pairs of 0 threads	41903895.09
+prev	1	118	100000000 mutex lock-unlock pairs of 1 thread	41272837.81
+prev	1	119	100000000 mutex lock-unlock pairs of 2 threads	6689571.31
+prev	1	120	100000000 mutex lock-unlock pairs of 4 threads	1333187.86
+prev	1	121	100000000 mutex lock-unlock pairs of 8 threads	367431.73
+prev	1	122	100000000 mutex lock-unlock pairs of 64 threads	7602.03
+prev	2	1	1000000 cursor allocations	12473805.01
+prev	2	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2174385.74
+prev	2	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1581277.67
+prev	2	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2871.21
+prev	2	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2848.46
+prev	2	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2207018.32
+prev	2	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1585037.25
+prev	2	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	4035.67
+prev	2	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3983.42
+prev	2	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3987.95
+prev	2	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3951.37
+prev	2	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2877.25
+prev	2	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2857.47
+prev	2	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	426038.27
+prev	2	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318646.39
+prev	2	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	425688.42
+prev	2	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318807.41
+prev	2	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4725480.31
+prev	2	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3603302.35
+prev	2	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5239780.20
+prev	2	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3843921.41
+prev	2	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2546530.20
+prev	2	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4682770.40
+prev	2	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3620517.62
+prev	2	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5273869.40
+prev	2	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3851443.66
+prev	2	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2534221.49
+prev	2	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	799437.20
+prev	2	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	256041.95
+prev	2	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2710247.45
+prev	2	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	771349.01
+prev	2	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1172223.00
+prev	2	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1426411.43
+prev	2	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1850036.08
+prev	2	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1735448.27
+prev	2	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	774311.44
+prev	2	37	1000000 Btree database get of cached key/data item	3471824.41
+prev	2	38	1000000 Hash database get of cached key/data item	3300645.94
+prev	2	39	1000000 Heap database get of cached key/data item	4892559.40
+prev	2	40	1000000 Queue database get of cached key/data item	3303382.66
+prev	2	41	1000000 Recno database get of cached key/data item	3992749.17
+prev	2	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	36166235.00
+prev	2	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	141363.74
+prev	2	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3457360.37
+prev	2	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	947117.68
+prev	2	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1391982.18
+prev	2	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	939815.18
+prev	2	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	438055.26
+prev	2	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2542698.26
+prev	2	50	1000000 Btree database in-order put of 10/20 byte key/data items	1960619.01
+prev	2	51	100000 Hash database in-order put of 10/20 byte key/data items	293600.39
+prev	2	52	1000000 Heap database in-order put of 10/20 byte key/data items	3351307.51
+prev	2	53	1000000 Queue database in-order put of 10/20 byte key/data items	333969.10
+prev	2	54	1000000 Recno database in-order put of 10/20 byte key/data items	1242631.20
+prev	2	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	988458.76
+prev	2	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	813052.42
+prev	2	57	10000 Btree named in-memory database open/close pairs	1037667.32
+prev	2	58	10000 Hash named in-memory database open/close pairs	1006238.68
+prev	2	59	10000 Heap named in-memory database open/close pairs	1082485.39
+prev	2	60	10000 Queue named in-memory database open/close pairs	1106929.38
+prev	2	61	10000 Recno named in-memory database open/close pairs	1037775.01
+prev	2	62	10000 Btree database open/close pairs	93413.42
+prev	2	63	10000 Hash database open/close pairs	93692.61
+prev	2	64	10000 Heap database open/close pairs	94879.36
+prev	2	65	10000 Queue database open/close pairs	95098.62
+prev	2	66	10000 Recno database open/close pairs	93874.68
+prev	2	67	10000 Btree sub-database open/close pairs	55947.19
+prev	2	68	10000 Hash sub-database open/close pairs	55770.58
+prev	2	69	10000 Recno sub-database open/close pairs	56299.97
+prev	2	70	10000 Btree in-memory database open/close pairs	67650.30
+prev	2	71	10000 Hash in-memory database open/close pairs	541037.71
+prev	2	72	10000 Heap in-memory database open/close pairs	67913.10
+prev	2	73	10000 Queue in-memory database open/close pairs	592206.56
+prev	2	74	10000 Recno in-memory database open/close pairs	67273.02
+prev	2	75	100000 Btree database put of 10 byte key, 204800 byte data	49623.21
+prev	2	76	100000 Hash database put of 10 byte key, 204800 byte data	67664.17
+prev	2	77	100000 Heap database put of key, 204800 byte data	3708.99
+prev	2	78	100000 Recno database put of key, 204800 byte data	50467.56
+prev	2	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	74214.05
+prev	2	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	72441.54
+prev	2	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	86009.53
+prev	2	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	75037.43
+prev	2	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74410.92
+prev	2	84	1000000 Btree database put of 10 byte key, 20 byte data	2569280.65
+prev	2	85	1000000 Hash database put of 10 byte key, 20 byte data	2353190.34
+prev	2	86	1000000 Heap database put of key, 20 byte data	2430464.41
+prev	2	87	1000000 Queue database put of key, 20 byte data	2881537.13
+prev	2	88	1000000 Recno database put of key, 20 byte data	2189041.22
+prev	2	89	recovery after 1000000 transactions	937443.46
+prev	2	90	1000000 empty transaction start/abort pairs	5174269.39
+prev	2	91	1000000 empty transaction start/commit pairs	4827629.49
+prev	2	92	100000 transactions write nosync commit pairs	936084.17
+prev	2	93	100000 replicated transactions write nosync commit pairs	716142.57
+prev	2	94	10000 transactions write synchronous commit pairs	142681.85
+prev	2	95	10000 replicated transactions write synchronous commit pairs	130809.58
+prev	2	96	100000 replicated transactions write write-nosync commit pairs	370820.85
+prev	2	97	100000 transactions write write-nosync commit pairs	427021.95
+prev	2	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	54430.54
+prev	2	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	72382.42
+prev	2	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	56127.87
+prev	2	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51524.27
+prev	2	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	90132.40
+prev	2	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	94080.81
+prev	2	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	89626.54
+prev	2	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	86661.27
+prev	2	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	17081.21
+prev	2	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	32069.61
+prev	2	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1802094.03
+prev	2	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1673472.12
+prev	2	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	109441.88
+prev	2	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	105590.49
+prev	2	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	71317.93
+prev	2	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	109137.42
+prev	2	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	74235.58
+prev	2	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	111634.68
+prev	2	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	269427.49
+prev	2	117	100000000 mutex lock-unlock pairs of 0 threads	40852243.16
+prev	2	118	100000000 mutex lock-unlock pairs of 1 thread	41544197.83
+prev	2	119	100000000 mutex lock-unlock pairs of 2 threads	5215208.44
+prev	2	120	100000000 mutex lock-unlock pairs of 4 threads	1244821.85
+prev	2	121	100000000 mutex lock-unlock pairs of 8 threads	343831.11
+prev	2	122	100000000 mutex lock-unlock pairs of 64 threads	7111.72
+cand	2	1	1000000 cursor allocations	12103899.88
+cand	2	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2211410.88
+cand	2	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1570598.40
+cand	2	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2904.77
+cand	2	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2877.86
+cand	2	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2235136.34
+cand	2	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1575051.19
+cand	2	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3959.53
+cand	2	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3947.55
+cand	2	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3948.03
+cand	2	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3931.93
+cand	2	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2866.26
+cand	2	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2848.65
+cand	2	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	420025.29
+cand	2	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318330.93
+cand	2	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	420651.99
+cand	2	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318264.87
+cand	2	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4648859.98
+cand	2	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3598961.92
+cand	2	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5148951.44
+cand	2	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3846511.87
+cand	2	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2536253.85
+cand	2	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4636631.80
+cand	2	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3616624.76
+cand	2	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5253179.62
+cand	2	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3815080.02
+cand	2	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2520414.73
+cand	2	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	799430.81
+cand	2	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	381629.86
+cand	2	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2754365.67
+cand	2	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	781158.46
+cand	2	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1219973.40
+cand	2	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1458980.76
+cand	2	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1885938.44
+cand	2	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1761059.45
+cand	2	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	779247.09
+cand	2	37	1000000 Btree database get of cached key/data item	3481045.71
+cand	2	38	1000000 Hash database get of cached key/data item	3258156.80
+cand	2	39	1000000 Heap database get of cached key/data item	4940125.68
+cand	2	40	1000000 Queue database get of cached key/data item	3228545.51
+cand	2	41	1000000 Recno database get of cached key/data item	3986843.42
+cand	2	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	36214877.17
+cand	2	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	140155.15
+cand	2	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3469162.61
+cand	2	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	911739.93
+cand	2	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1296235.09
+cand	2	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	914137.78
+cand	2	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	430053.70
+cand	2	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2492311.22
+cand	2	50	1000000 Btree database in-order put of 10/20 byte key/data items	2047866.84
+cand	2	51	100000 Hash database in-order put of 10/20 byte key/data items	407444.83
+cand	2	52	1000000 Heap database in-order put of 10/20 byte key/data items	3629922.17
+cand	2	53	1000000 Queue database in-order put of 10/20 byte key/data items	3378697.98
+cand	2	54	1000000 Recno database in-order put of 10/20 byte key/data items	1247877.05
+cand	2	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	991768.32
+cand	2	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	820124.54
+cand	2	57	10000 Btree named in-memory database open/close pairs	1048987.73
+cand	2	58	10000 Hash named in-memory database open/close pairs	1014404.54
+cand	2	59	10000 Heap named in-memory database open/close pairs	1087192.87
+cand	2	60	10000 Queue named in-memory database open/close pairs	1119319.45
+cand	2	61	10000 Recno named in-memory database open/close pairs	1033805.44
+cand	2	62	10000 Btree database open/close pairs	93122.88
+cand	2	63	10000 Hash database open/close pairs	92023.41
+cand	2	64	10000 Heap database open/close pairs	93116.81
+cand	2	65	10000 Queue database open/close pairs	93286.19
+cand	2	66	10000 Recno database open/close pairs	93141.09
+cand	2	67	10000 Btree sub-database open/close pairs	55083.07
+cand	2	68	10000 Hash sub-database open/close pairs	54550.31
+cand	2	69	10000 Recno sub-database open/close pairs	55168.76
+cand	2	70	10000 Btree in-memory database open/close pairs	724165.40
+cand	2	71	10000 Hash in-memory database open/close pairs	662822.30
+cand	2	72	10000 Heap in-memory database open/close pairs	718958.95
+cand	2	73	10000 Queue in-memory database open/close pairs	764701.38
+cand	2	74	10000 Recno in-memory database open/close pairs	722021.66
+cand	2	75	100000 Btree database put of 10 byte key, 204800 byte data	48756.61
+cand	2	76	100000 Hash database put of 10 byte key, 204800 byte data	62957.31
+cand	2	77	100000 Heap database put of key, 204800 byte data	4489.05
+cand	2	78	100000 Recno database put of key, 204800 byte data	48170.88
+cand	2	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	74492.45
+cand	2	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	73752.27
+cand	2	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	87407.85
+cand	2	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	76080.58
+cand	2	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74121.61
+cand	2	84	1000000 Btree database put of 10 byte key, 20 byte data	2535021.32
+cand	2	85	1000000 Hash database put of 10 byte key, 20 byte data	2335373.67
+cand	2	86	1000000 Heap database put of key, 20 byte data	2665728.33
+cand	2	87	1000000 Queue database put of key, 20 byte data	2824491.73
+cand	2	88	1000000 Recno database put of key, 20 byte data	2172831.35
+cand	2	89	recovery after 1000000 transactions	929958.33
+cand	2	90	1000000 empty transaction start/abort pairs	5279134.22
+cand	2	91	1000000 empty transaction start/commit pairs	4884959.21
+cand	2	92	100000 transactions write nosync commit pairs	890582.98
+cand	2	93	100000 replicated transactions write nosync commit pairs	676397.78
+cand	2	94	10000 transactions write synchronous commit pairs	140777.66
+cand	2	95	10000 replicated transactions write synchronous commit pairs	129443.14
+cand	2	96	100000 replicated transactions write write-nosync commit pairs	363763.35
+cand	2	97	100000 transactions write write-nosync commit pairs	424882.84
+cand	2	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	65293.76
+cand	2	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	80025.80
+cand	2	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	55023.45
+cand	2	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51925.74
+cand	2	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	92681.76
+cand	2	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	96381.27
+cand	2	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	90794.52
+cand	2	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	87629.06
+cand	2	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	25108.73
+cand	2	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	38338.65
+cand	2	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1784694.46
+cand	2	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1658649.86
+cand	2	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	123471.12
+cand	2	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	113794.12
+cand	2	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	86507.96
+cand	2	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	123238.31
+cand	2	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	91621.15
+cand	2	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	123229.04
+cand	2	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	394720.22
+cand	2	117	100000000 mutex lock-unlock pairs of 0 threads	41139802.92
+cand	2	118	100000000 mutex lock-unlock pairs of 1 thread	42482273.21
+cand	2	119	100000000 mutex lock-unlock pairs of 2 threads	3169092.07
+cand	2	120	100000000 mutex lock-unlock pairs of 4 threads	1153116.15
+cand	2	121	100000000 mutex lock-unlock pairs of 8 threads	417800.36
+cand	2	122	100000000 mutex lock-unlock pairs of 64 threads	5337.44
+cand	3	1	1000000 cursor allocations	12101116.93
+cand	3	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2221728.50
+cand	3	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1580527.90
+cand	3	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2900.91
+cand	3	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2871.96
+cand	3	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2232142.86
+cand	3	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1587301.59
+cand	3	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3957.87
+cand	3	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3944.09
+cand	3	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3953.43
+cand	3	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3929.68
+cand	3	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2874.17
+cand	3	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2845.23
+cand	3	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	420868.69
+cand	3	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	317982.01
+cand	3	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	419248.01
+cand	3	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318279.56
+cand	3	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4655027.55
+cand	3	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3598695.11
+cand	3	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5198664.36
+cand	3	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3825655.69
+cand	3	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2535464.81
+cand	3	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4612078.11
+cand	3	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3605273.07
+cand	3	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5247663.48
+cand	3	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3821287.55
+cand	3	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2524552.54
+cand	3	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	798677.39
+cand	3	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	383944.96
+cand	3	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2779167.36
+cand	3	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	778931.46
+cand	3	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1220479.65
+cand	3	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1454481.99
+cand	3	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1880901.33
+cand	3	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1763606.22
+cand	3	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	777877.17
+cand	3	37	1000000 Btree database get of cached key/data item	3474973.24
+cand	3	38	1000000 Hash database get of cached key/data item	3275434.57
+cand	3	39	1000000 Heap database get of cached key/data item	4930237.14
+cand	3	40	1000000 Queue database get of cached key/data item	3241827.35
+cand	3	41	1000000 Recno database get of cached key/data item	3967167.72
+cand	3	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	35538440.00
+cand	3	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	138849.74
+cand	3	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3466120.41
+cand	3	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	914930.66
+cand	3	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1298821.06
+cand	3	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	915728.27
+cand	3	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	430069.98
+cand	3	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2484762.20
+cand	3	50	1000000 Btree database in-order put of 10/20 byte key/data items	2042900.92
+cand	3	51	100000 Hash database in-order put of 10/20 byte key/data items	409041.45
+cand	3	52	1000000 Heap database in-order put of 10/20 byte key/data items	3636509.10
+cand	3	53	1000000 Queue database in-order put of 10/20 byte key/data items	3379897.05
+cand	3	54	1000000 Recno database in-order put of 10/20 byte key/data items	1246741.33
+cand	3	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	987290.61
+cand	3	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	817529.13
+cand	3	57	10000 Btree named in-memory database open/close pairs	1049979.00
+cand	3	58	10000 Hash named in-memory database open/close pairs	1016363.45
+cand	3	59	10000 Heap named in-memory database open/close pairs	1087547.58
+cand	3	60	10000 Queue named in-memory database open/close pairs	1122208.51
+cand	3	61	10000 Recno named in-memory database open/close pairs	1037021.67
+cand	3	62	10000 Btree database open/close pairs	93275.75
+cand	3	63	10000 Hash database open/close pairs	92762.66
+cand	3	64	10000 Heap database open/close pairs	93189.70
+cand	3	65	10000 Queue database open/close pairs	94102.59
+cand	3	66	10000 Recno database open/close pairs	93742.68
+cand	3	67	10000 Btree sub-database open/close pairs	55197.08
+cand	3	68	10000 Hash sub-database open/close pairs	54769.91
+cand	3	69	10000 Recno sub-database open/close pairs	55444.05
+cand	3	70	10000 Btree in-memory database open/close pairs	728809.85
+cand	3	71	10000 Hash in-memory database open/close pairs	662163.95
+cand	3	72	10000 Heap in-memory database open/close pairs	722073.80
+cand	3	73	10000 Queue in-memory database open/close pairs	777907.43
+cand	3	74	10000 Recno in-memory database open/close pairs	718700.59
+cand	3	75	100000 Btree database put of 10 byte key, 204800 byte data	49192.09
+cand	3	76	100000 Hash database put of 10 byte key, 204800 byte data	66196.23
+cand	3	77	100000 Heap database put of key, 204800 byte data	4530.83
+cand	3	78	100000 Recno database put of key, 204800 byte data	48391.63
+cand	3	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	74437.64
+cand	3	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	73774.79
+cand	3	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	87447.14
+cand	3	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	75922.13
+cand	3	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74217.31
+cand	3	84	1000000 Btree database put of 10 byte key, 20 byte data	2553678.32
+cand	3	85	1000000 Hash database put of 10 byte key, 20 byte data	2338240.52
+cand	3	86	1000000 Heap database put of key, 20 byte data	2666908.47
+cand	3	87	1000000 Queue database put of key, 20 byte data	2818997.79
+cand	3	88	1000000 Recno database put of key, 20 byte data	2172618.92
+cand	3	89	recovery after 1000000 transactions	932561.79
+cand	3	90	1000000 empty transaction start/abort pairs	5293245.82
+cand	3	91	1000000 empty transaction start/commit pairs	4874886.05
+cand	3	92	100000 transactions write nosync commit pairs	890646.43
+cand	3	93	100000 replicated transactions write nosync commit pairs	677144.35
+cand	3	94	10000 transactions write synchronous commit pairs	139041.45
+cand	3	95	10000 replicated transactions write synchronous commit pairs	129050.57
+cand	3	96	100000 replicated transactions write write-nosync commit pairs	360096.94
+cand	3	97	100000 transactions write write-nosync commit pairs	422707.87
+cand	3	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	65505.39
+cand	3	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	79826.30
+cand	3	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	54618.63
+cand	3	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51665.54
+cand	3	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	92210.01
+cand	3	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	96114.11
+cand	3	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	90373.67
+cand	3	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	87286.24
+cand	3	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	25043.53
+cand	3	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	38294.75
+cand	3	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1785363.59
+cand	3	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1655108.49
+cand	3	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	123166.21
+cand	3	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	113788.81
+cand	3	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	86409.81
+cand	3	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	123174.25
+cand	3	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	91507.47
+cand	3	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	122659.35
+cand	3	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	393965.77
+cand	3	117	100000000 mutex lock-unlock pairs of 0 threads	42335945.04
+cand	3	118	100000000 mutex lock-unlock pairs of 1 thread	41674480.63
+cand	3	119	100000000 mutex lock-unlock pairs of 2 threads	4218803.88
+cand	3	120	100000000 mutex lock-unlock pairs of 4 threads	1557111.59
+cand	3	121	100000000 mutex lock-unlock pairs of 8 threads	358068.37
+cand	3	122	100000000 mutex lock-unlock pairs of 64 threads	9278.95
+prev	3	1	1000000 cursor allocations	12485485.62
+prev	3	2	100 Btree DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2181500.87
+prev	3	3	100 Hash DB_NEXT_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1578282.83
+prev	3	4	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2863.29
+prev	3	5	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	2846.59
+prev	3	6	100 Btree DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	2225189.14
+prev	3	7	100 Hash DB_PREV_NODUP cursor of 100 10/20 byte key/data items with 1000 dups	1593879.50
+prev	3	8	100 Btree DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	4012.54
+prev	3	9	100 Hash DB_PREV cursor of 100 10/20 byte key/data items with 1000 dups	3989.39
+prev	3	10	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3992.63
+prev	3	11	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	3943.84
+prev	3	12	100 Btree DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2880.67
+prev	3	13	100 Hash DB_NEXT cursor of 100 10/20 byte key/data items with 1000 dups	2860.81
+prev	3	14	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	423394.22
+prev	3	15	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	318206.13
+prev	3	16	100 Btree DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	425738.81
+prev	3	17	100 Hash DB_NEXT cursor of 10000 10/20 byte key/data items with 10 dups	317792.54
+prev	3	18	100 Btree DB_PREV cursor of 100000 10/20 byte key/data items	4705680.84
+prev	3	19	100 Hash DB_PREV cursor of 100000 10/20 byte key/data items	3604004.91
+prev	3	20	100 Heap DB_PREV cursor of 100000 10/20 byte key/data items	5233426.52
+prev	3	21	100 Queue DB_PREV cursor of 100000 10/20 byte key/data items	3852804.38
+prev	3	22	100 Recno DB_PREV cursor of 100000 10/20 byte key/data items	2544641.93
+prev	3	23	100 Btree DB_NEXT cursor of 100000 10/20 byte key/data items	4658850.98
+prev	3	24	100 Hash DB_NEXT cursor of 100000 10/20 byte key/data items	3620221.40
+prev	3	25	100 Heap DB_NEXT cursor of 100000 10/20 byte key/data items	5205874.10
+prev	3	26	100 Queue DB_NEXT cursor of 100000 10/20 byte key/data items	3839847.63
+prev	3	27	100 Recno DB_NEXT cursor of 100000 10/20 byte key/data items	2531517.39
+prev	3	28	100000 Btree database in-order delete of 10/20 byte key/data pairs using the key	802523.13
+prev	3	29	100000 Hash database in-order delete of 10/20 byte key/data pairs using the key	255330.67
+prev	3	30	100000 Queue database in-order delete of 10/20 byte key/data pairs using the key	2713262.43
+prev	3	31	100000 Recno database in-order delete of 10/20 byte key/data pairs using the key	774119.63
+prev	3	32	100000 Btree database in-order delete of 10/20 byte key/data pairs using a cursor	1161696.54
+prev	3	33	100000 Hash database in-order delete of 10/20 byte key/data pairs using a cursor	1417494.72
+prev	3	34	100000 Heap database in-order delete of 10/20 byte key/data pairs using a cursor	1848018.92
+prev	3	35	100000 Queue database in-order delete of 10/20 byte key/data pairs using a cursor	1736080.97
+prev	3	36	100000 Recno database in-order delete of 10/20 byte key/data pairs using a cursor	773239.72
+prev	3	37	1000000 Btree database get of cached key/data item	3457420.14
+prev	3	38	1000000 Hash database get of cached key/data item	3268069.98
+prev	3	39	1000000 Heap database get of cached key/data item	4876193.45
+prev	3	40	1000000 Queue database get of cached key/data item	3300972.80
+prev	3	41	1000000 Recno database get of cached key/data item	3985222.79
+prev	3	42	2236232704 bulk in-memory Btree database reads of 8/32 byte key/data pairs	36158954.33
+prev	3	43	100000 transactional logging Btree database writes of 8/32 byte key/data pairs	141580.69
+prev	3	44	1000000 in-memory Btree database reads of 8/32 byte key/data pairs	3443834.50
+prev	3	45	1000000 transactional nosync logging Btree database writes of 8/32 byte key/data pairs	943665.08
+prev	3	46	1000000 transactional in-memory Btree database reads of 8/32 byte key/data pairs	1394392.87
+prev	3	47	1000000 transactional in-memory logging Btree database writes of 8/32 byte key/data pairs	939933.55
+prev	3	48	1000000 transactional OS-write/nosync logging Btree database writes of 8/32 byte key/data pairs	437699.40
+prev	3	49	1000000 in-memory Btree database writes of 8/32 byte key/data pairs	2519748.53
+prev	3	50	1000000 Btree database in-order put of 10/20 byte key/data items	1951531.76
+prev	3	51	100000 Hash database in-order put of 10/20 byte key/data items	292561.05
+prev	3	52	1000000 Heap database in-order put of 10/20 byte key/data items	3343955.97
+prev	3	53	1000000 Queue database in-order put of 10/20 byte key/data items	334202.37
+prev	3	54	1000000 Recno database in-order put of 10/20 byte key/data items	1244079.74
+prev	3	55	1000000 Btree database in-order put of 10/20 byte key/data duplicate items	985793.73
+prev	3	56	1000000 Hash database in-order put of 10/20 byte key/data duplicate items	813226.31
+prev	3	57	10000 Btree named in-memory database open/close pairs	1036806.64
+prev	3	58	10000 Hash named in-memory database open/close pairs	1006441.22
+prev	3	59	10000 Heap named in-memory database open/close pairs	1082837.03
+prev	3	60	10000 Queue named in-memory database open/close pairs	1106929.38
+prev	3	61	10000 Recno named in-memory database open/close pairs	1039933.44
+prev	3	62	10000 Btree database open/close pairs	90923.97
+prev	3	63	10000 Hash database open/close pairs	90056.83
+prev	3	64	10000 Heap database open/close pairs	92118.35
+prev	3	65	10000 Queue database open/close pairs	91837.48
+prev	3	66	10000 Recno database open/close pairs	90464.99
+prev	3	67	10000 Btree sub-database open/close pairs	54464.45
+prev	3	68	10000 Hash sub-database open/close pairs	54111.09
+prev	3	69	10000 Recno sub-database open/close pairs	55105.83
+prev	3	70	10000 Btree in-memory database open/close pairs	66473.01
+prev	3	71	10000 Hash in-memory database open/close pairs	514191.69
+prev	3	72	10000 Heap in-memory database open/close pairs	67706.18
+prev	3	73	10000 Queue in-memory database open/close pairs	581598.23
+prev	3	74	10000 Recno in-memory database open/close pairs	67116.80
+prev	3	75	100000 Btree database put of 10 byte key, 204800 byte data	48699.43
+prev	3	76	100000 Hash database put of 10 byte key, 204800 byte data	65325.28
+prev	3	77	100000 Heap database put of key, 204800 byte data	3700.64
+prev	3	78	100000 Recno database put of key, 204800 byte data	49545.91
+prev	3	79	1000000 Btree database put of 10 byte key, 20 byte data with 10 secondaries	73847.28
+prev	3	80	1000000 Hash database put of 10 byte key, 20 byte data with 10 secondaries	72030.97
+prev	3	81	1000000 Heap database put of key, 20 byte data with 10 secondaries	85780.90
+prev	3	82	1000000 Queue database put of key, 20 byte data with 10 secondaries	74636.87
+prev	3	83	1000000 Recno database put of key, 20 byte data with 10 secondaries	74160.97
+prev	3	84	1000000 Btree database put of 10 byte key, 20 byte data	2535734.84
+prev	3	85	1000000 Hash database put of 10 byte key, 20 byte data	2365637.69
+prev	3	86	1000000 Heap database put of key, 20 byte data	2422527.57
+prev	3	87	1000000 Queue database put of key, 20 byte data	2862303.18
+prev	3	88	1000000 Recno database put of key, 20 byte data	2179152.48
+prev	3	89	recovery after 1000000 transactions	938455.17
+prev	3	90	1000000 empty transaction start/abort pairs	5181669.33
+prev	3	91	1000000 empty transaction start/commit pairs	4825626.00
+prev	3	92	100000 transactions write nosync commit pairs	932227.09
+prev	3	93	100000 replicated transactions write nosync commit pairs	713388.88
+prev	3	94	10000 transactions write synchronous commit pairs	142506.98
+prev	3	95	10000 replicated transactions write synchronous commit pairs	130177.82
+prev	3	96	100000 replicated transactions write write-nosync commit pairs	368858.05
+prev	3	97	100000 transactions write write-nosync commit pairs	434342.60
+prev	3	98	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	54060.69
+prev	3	99	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	72121.76
+prev	3	100	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	56007.19
+prev	3	101	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 32768, cache size: default, unordered keys, num dups: 0	51500.23
+prev	3	102	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	90145.48
+prev	3	103	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 4096, cache size: default, unordered keys, num dups: 0	94260.12
+prev	3	104	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	89849.44
+prev	3	105	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: 8192, cache size: default, unordered keys, num dups: 0	87058.57
+prev	3	106	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	16967.43
+prev	3	107	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 256, page size: 1024, cache size: default, unordered keys, num dups: 0	31711.75
+prev	3	108	workload test: Btree: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1798334.74
+prev	3	109	workload test: Hash: PUT/GET/DELETE<br>100000 ops, data size: 20, page size: default, cache size: default, ordered keys, num dups: 0	1673864.28
+prev	3	110	workload test: Btree: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	108430.12
+prev	3	111	workload test: Hash: PUT/GET<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	105424.51
+prev	3	112	workload test: Btree: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	70961.59
+prev	3	113	workload test: Hash: PUT/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	109161.73
+prev	3	114	workload test: Btree: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	73634.72
+prev	3	115	workload test: Hash: GET/DELETE<br>100000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	111246.71
+prev	3	116	workload test: Hash: MIXED (get: 90, put: 7, del: 3)<br>10000000 ops, data size: 20, page size: 1024, cache size: default, unordered keys, num dups: 0	266639.87
+prev	3	117	100000000 mutex lock-unlock pairs of 0 threads	41458149.45
+prev	3	118	100000000 mutex lock-unlock pairs of 1 thread	41545233.41
+prev	3	119	100000000 mutex lock-unlock pairs of 2 threads	5596914.26
+prev	3	120	100000000 mutex lock-unlock pairs of 4 threads	1614029.92
+prev	3	121	100000000 mutex lock-unlock pairs of 8 threads	373519.71
+prev	3	122	100000000 mutex lock-unlock pairs of 64 threads	6789.97

@@ -1,0 +1,37 @@
+# v2026.12.26 qualification (second candidate, with #303 #304 #305): freebsd-aarch64 (FreeBSD 14.5-STABLE arm64)
+prev: cb44e9e9 Merge pull request #290 from berkeleydb/release/2026.12.24
+cand: aad6a922 release: libdb 2026.12.26
+candidate db_version: libdb 2026.12.26 (December 26, 2026)
+
+## gate 4 region signature (default configure)
+  prev: 0x71b97199
+  cand: 0x71b97199
+  signature unchanged
+
+## gate 3 public ABI (handle sizes, soname, exported symbols)
+  prev soname: libdb-2026.1.so
+  prev exported symbols: 1870
+  cand soname: libdb-2026.1.so
+  cand exported symbols: 1871
+  symbols removed: 0  added: 1
+    	__crypto_keys_save
+  handle_sizes: run_handle_sizes.sh: PASS
+
+## new regression tests: previous release / candidate (each from the candidate tree)
+  run_crypto_dek_persist: FAIL (6 cases fail) / PASS (0 cases fail)
+  run_inmem_recover: FAIL (1 cases fail) / PASS (0 cases fail)
+  run_repmgr_wire_fuzz: FAIL (15 cases fail) / PASS (0 cases fail)
+  run_db_load_malformed: FAIL (3 cases fail) / PASS (0 cases fail)
+  run_db_config_malformed: FAIL (5 cases fail) / PASS (0 cases fail)
+  run_mp_dead_evict: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_evict_bound: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_fileid_reset: FAIL (5 cases fail) / PASS (0 cases fail)
+  run_pagesize_roundtrip: FAIL (3 cases fail) / PASS (0 cases fail)
+  run_crypto_freezer: FAIL (5 cases fail) / PASS (0 cases fail)
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=0 runners=76 pass=68 skip=8 fail=0
+  cand diag: rc=0 runners=76 pass=68 skip=8 fail=0
+  cand comp: rc=0 runners=76 pass=68 skip=8 fail=0
+
+## done 2026-12-27T19:50:55Z

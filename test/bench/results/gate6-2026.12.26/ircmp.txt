@@ -1,0 +1,17 @@
+g6tree get-btree total=507580498
+g6tree get-hash total=532191112
+g6tree put-btree total=713629324
+g6tree put-hash total=746639714
+g6tree del-btree total=3142037519
+g6tree del-hash total=3857252028
+g6tree walk-btree total=665053302
+g6tree walk-hash total=915350838
+release get-btree total=507580598
+release get-hash total=532391193
+release put-btree total=713629421
+release put-hash total=746639791
+release del-btree total=3142037641
+release del-hash total=3857498223
+release walk-btree total=665053382
+release walk-hash total=915810086
+IRCMP DONE

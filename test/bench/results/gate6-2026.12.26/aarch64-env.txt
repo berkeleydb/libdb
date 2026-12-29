@@ -1,0 +1,9 @@
+Linux 6.1.0-54-cloud-arm64 aarch64
+CPU(s):                                  64;Model name:                              Neoverse-V1;NUMA node(s):                            1;
+dev=nvme0n1 /dev/nvme0n1 xfs gov= thp=always madvise [never]
+gcc (Debian 12.2.0-14+deb12u1) 12.2.0
+always madvise [never]
+prev cb44e9e9 Merge pull request #290 from berkeleydb/release/202
+cand f024aa99 Merge remote-tracking branch 'origin/pr/ci-drop-mac
+2a69bf5b68a27dea0a5e7cb27fd7fea5  /data/prev/b/libdb.a
+f74dce2146a1a14e2d283b9e6d03f66c  /data/cand/b/libdb.a
