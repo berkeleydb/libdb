@@ -1,0 +1,44 @@
+# v2026.10.7.4 qualification (third candidate, with #303 #304 #305): freebsd-aarch64 (FreeBSD 14.5-STABLE arm64)
+base: 25cb1a3a Merge pull request #271 from berkeleydb/release/2026.10.7.3-final
+cand: b02b7090 release: libdb 2026.10.7.4 (LTS patch)
+candidate db_version: libdb 2026.10.7.4 (December 26, 2026)
+
+## L1 region signature (default configure)
+  base: 0x56a06689
+  cand: 0x56a06689
+  L1 PASS
+
+## L2 soname, exported symbols, .text, handle sizes
+  base soname: libdb-2026.0.so
+  base exported symbols:     1848
+  base .text: 1063228
+  cand soname: libdb-2026.0.so
+  cand exported symbols:     1848
+  cand .text: 1064332
+  symbols removed:        0  added:        0
+  handle_sizes (cand): run_handle_sizes.sh: PASS
+
+## L3 fixed bugs: base / release (each test from the candidate tree)
+  run_hash_offdup_undo (one pass): FAIL / PASS
+  run_bt_split_restart (one pass): FAIL / PASS
+  run_inmem_recover: FAIL (1 cases fail) / PASS (0 cases fail)
+  run_repmgr_wire_fuzz: FAIL (15 cases fail) / PASS (0 cases fail)
+  run_db_load_malformed: FAIL (3 cases fail) / PASS (0 cases fail)
+  run_db_config_malformed: FAIL (5 cases fail) / PASS (0 cases fail)
+  run_fileid_reset: FAIL (5 cases fail) / PASS (0 cases fail)
+  run_pagesize_roundtrip: FAIL (3 cases fail) / PASS (0 cases fail)
+  run_crypto_freezer: FAIL (5 cases fail) / PASS (0 cases fail)
+  S7 yield loop panics/runs: base 30/30 / release 0/30
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=1 runners=47 pass=42 skip=4 fail=1
+    FAILED in the tier: run_qam_extent_vrfy: run_qam_extent_vrfy.sh: FAIL (rc=124)
+    rerun by hand, TIMEOUT=1500: rc=0 in 601 s: run_qam_extent_vrfy.sh: PASS
+  cand diag: rc=1 runners=47 pass=42 skip=4 fail=1
+    FAILED in the tier: run_qam_extent_vrfy: run_qam_extent_vrfy.sh: FAIL (rc=124)
+    rerun by hand, TIMEOUT=1500: rc=0 in 602 s: run_qam_extent_vrfy.sh: PASS
+  cand comp: rc=1 runners=47 pass=42 skip=4 fail=1
+    FAILED in the tier: run_qam_extent_vrfy: run_qam_extent_vrfy.sh: FAIL (rc=124)
+    rerun by hand, TIMEOUT=1500: rc=0 in 602 s: run_qam_extent_vrfy.sh: PASS
+
+## done 2026-12-27T21:31:18Z
