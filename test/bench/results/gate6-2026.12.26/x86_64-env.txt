@@ -1,0 +1,8 @@
+Linux 6.1.0-54-cloud-amd64 x86_64
+CPU(s):                                  128;Model name:                              Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz;CPU(s) scaling MHz:                      28%;NUMA node(s):                            2;
+dev=nvme0n1 /dev/nvme0n1 xfs gov=performance thp=always madvise [never]
+gcc (Debian 12.2.0-14+deb12u1) 12.2.0
+prev cb44e9e9 Merge pull request #290 from berkeleydb/release/202
+cand f024aa99 Merge remote-tracking branch 'origin/pr/ci-drop-mac
+1430610079408ac0ef1cef16d8c7bf40  /data/prev/b/libdb.a
+6457834d492cb6a72dd08fe2a996ff3f  /data/cand/b/libdb.a
