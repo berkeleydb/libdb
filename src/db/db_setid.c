@@ -138,7 +138,7 @@ __env_fileid_reset(env, ip, name, encrypted)
 	cookie.db_pagesize = sizeof(mbuf);
 	cookie.flags = dbp->flags;
 	cookie.type = dbp->type;
-	key.data = &cookie;
+	DB_INIT_DBT(key, &cookie, sizeof(cookie));
 
 	if ((ret = __db_pgout(env->dbenv, 0, mbuf, &key)) != 0)
 		goto err;

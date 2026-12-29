@@ -411,6 +411,12 @@ __lock_set_lk_partitions(dbenv, lk_partitions)
 
 	ENV_ILLEGAL_AFTER_OPEN(env, "DB_ENV->set_lk_partitions");
 
+	/* The lock region divides by the number of partitions. */
+	if (lk_partitions == 0) {
+		__db_errx(env, DB_STR("5596",
+	    "DB_ENV->set_lk_partitions: at least one partition is required"));
+		return (EINVAL);
+	}
 	dbenv->lk_partitions = lk_partitions;
 	return (0);
 }

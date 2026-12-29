@@ -461,14 +461,18 @@ __dbreg_id_to_db(env, txn, dbpp, ndx, tryopen)
 		goto err;
 	}
 
-	/* It's an error if we don't have a corresponding writable DB. */
+	/*
+	 * It's an error if we don't have a corresponding writable DB.
+	 *
+	 * Unlike the reopen path above, do not test DB_AM_OPEN_CALLED here.
+	 * The creation of a named in-memory database registers its handle
+	 * before the open completes (DBREG_PREOPEN), and the recovery
+	 * functions for the records that follow, __crdel_inmem_create_recover()
+	 * first, expect to be given that handle so that they can finish it.
+	 */
 	if ((*dbpp = dblp->dbentry[ndx].dbp) == NULL)
 		ret = ENOENT;
-	else if (!F_ISSET(*dbpp, DB_AM_OPEN_CALLED)) {
-		/* See the comment on the tryopen path above. */
-		*dbpp = NULL;
-		ret = ENOENT;
-	} else
+	else
 		/*
 		 * If we are in recovery, then set that the file has
 		 * been written.  It is possible to run recovery,

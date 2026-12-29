@@ -270,7 +270,7 @@ __env_read_db_config(env)
 	ENV *env;
 {
 	FILE *fp;
-	int lc, ret;
+	int c, lc, ret;
 	char *p, buf[256];
 
 	/* Parse the config file. */
@@ -289,12 +289,28 @@ __env_read_db_config(env)
 		return (0);
 
 	for (lc = 1; fgets(buf, sizeof(buf), fp) != NULL; ++lc) {
-		if ((p = strchr(buf, '\n')) == NULL)
+		if ((p = strchr(buf, '\n')) == NULL) {
+			/*
+			 * No newline in sight: this is the last line, or the
+			 * line filled the buffer, or a NUL byte hides the rest
+			 * of it.  If more of the same line follows, it would
+			 * be read as a line of its own, so that the end of a
+			 * long comment would be obeyed as a directive.  Look
+			 * at the stream, as a NUL makes the string lie.
+			 */
+			if ((c = getc(fp)) != EOF && c != '\n') {
+				__db_errx(env, DB_STR_A("5595",
+		    "line %d: longer than %lu bytes, or contains a NUL byte",
+				    "%d %lu"), lc, (u_long)sizeof(buf) - 1);
+				ret = EINVAL;
+				break;
+			}
 			p = buf + strlen(buf);
+		}
 		if (p > buf && p[-1] == '\r')
 			--p;
 		*p = '\0';
-		for (p = buf; *p != '\0' && isspace((int)*p); ++p)
+		for (p = buf; *p != '\0' && isspace((u_char)*p); ++p)
 			;
 		if (*p == '\0' || *p == '#')
 			continue;
@@ -724,9 +740,14 @@ __config_scan(input, argv, descptr)
 			    tablecount, sizeof(config_descs[0]), cmp_cfg_name);
 			if (*descptr != NULL &&
 			    (*descptr)->type == CFG_STRING) {
-				count++;
-				while (isspace(*input))
+				/* Nothing, or only blanks, follows: no value. */
+				if (input == NULL)
+					break;
+				while (isspace((u_char)*input))
 					input++;
+				if (*input == '\0')
+					break;
+				count++;
 				*ap++ = input;
 				break;
 			}
