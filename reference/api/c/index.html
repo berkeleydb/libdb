@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Berkeley DB C API Reference — Berkeley DB 2026.09.11</title>
+  <title>Berkeley DB C API Reference — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / api / c</nav>
   <main>
@@ -73,6 +73,18 @@
 <tr>
 <td><a href="dbcreate.html" class="xref" title="db_create">db_create</a></td>
 <td>Create a database handle</td>
+</tr>
+<tr>
+<td><a href="db_get_schema.html" class="xref" title="db_get_schema">db_get_schema</a></td>
+<td>Return a typed handle's schema (<code>--enable-typed</code>)</td>
+</tr>
+<tr>
+<td><a href="db_record_fixed.html" class="xref" title="db_record_fixed">db_record_fixed</a></td>
+<td>Build a fixed-layout record codec (<code>--enable-typed</code>)</td>
+</tr>
+<tr>
+<td><a href="db_set_schema.html" class="xref" title="db_set_schema">db_set_schema</a></td>
+<td>Declare a schema and constraints for a database (<code>--enable-typed</code>)</td>
 </tr>
 <tr>
 <td><a href="dbdel.html" class="xref" title="DB-&gt;del()">DB-&gt;del()</a></td>
@@ -491,8 +503,8 @@
 <td>Add an environment data directory</td>
 </tr>
 <tr>
-<td><a href="envset_encrypt.html" class="xref" title="DB_ENV-&gt;set_encrypt()">DB_ENV-&gt;set_encrypt()</a>, <a href="envget_encrypt_flags.html" class="xref" title="DB_ENV-&gt;get_encrypt_flags()">DB_ENV-&gt;get_encrypt_flags()</a></td>
-<td>Set/get the environment cryptographic key</td>
+<td><a href="envset_encrypt.html" class="xref" title="DB_ENV-&gt;set_encrypt()">DB_ENV-&gt;set_encrypt()</a>, <a href="envget_encrypt_flags.html" class="xref" title="DB_ENV-&gt;get_encrypt_flags()">DB_ENV-&gt;get_encrypt_flags()</a>, <a href="envset_encrypt_keyfile.html" class="xref" title="DB_ENV-&gt;set_encrypt_keyfile()">DB_ENV-&gt;set_encrypt_keyfile()</a>, <a href="envset_encrypt_tpm.html" class="xref" title="DB_ENV-&gt;set_encrypt_tpm()">DB_ENV-&gt;set_encrypt_tpm()</a>, <a href="envset_encrypt_provider.html" class="xref" title="DB_ENV-&gt;set_encrypt_provider()">DB_ENV-&gt;set_encrypt_provider()</a></td>
+<td>Set/get the environment cryptographic key, or its key provider</td>
 </tr>
 <tr>
 <td><a href="envevent_notify.html" class="xref" title="DB_ENV-&gt;set_event_notify()">DB_ENV-&gt;set_event_notify()</a></td>
@@ -1475,7 +1487,7 @@
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

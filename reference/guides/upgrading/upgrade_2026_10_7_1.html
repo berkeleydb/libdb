@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2026.10.7.1 — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-20261071">Upgrading to libdb 2026.10.7.1</h2>
+<p>libdb 2026.10.7.1 is the first patch release of the 2026.10.7 long-term support (LTS) line. It contains bug fixes only.</p>
+<p><strong>No upgrade procedure is needed.</strong> The shared-memory region format, the database and log formats, the soname and the public ABI are the same as 2026.10.7 on every platform. An environment created by 2026.10.7 opens with 2026.10.7.1 and the other way round, and processes from both releases can share one environment. Install it in place of 2026.10.7.</p>
+<h3 id="build-signatures">Build signatures</h3>
+<p>The signature depends on the platform and the configure options. On each platform below, 2026.10.7 and 2026.10.7.1 built the same way print the same value.</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>2026.10.7</th>
+<th>2026.10.7.1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Debian 12, gcc)</td>
+<td><code>0x841f4ea8</code></td>
+<td><code>0x841f4ea8</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0x56a06689</code></td>
+<td><code>0x56a06689</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64, macOS arm64, Windows</td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-it-fixes">What it fixes</h3>
+<p><strong>A reverse cursor walk could skip records (<code>DB_PREV</code>).</strong> Btree and Recno cursors read their position through two C types that the compiler treats as unrelated. Under strict-aliasing optimisation a compiler may reorder those reads and writes. FreeBSD's clang at <code>-O2</code> on 64-bit ARM does: <code>DB_PREV</code> tested the slot it had just left, so a reverse walk silently skipped live records next to deleted ones. A debug build (<code>--enable-diagnostic</code>) crashed instead. The positions are now read through the type that writes them. Forward walks (<code>DB_NEXT</code>) were not affected. If you build with clang on aarch64 and walk cursors backwards over data with deletes, upgrade. Every release back to Berkeley DB 5.3.28 has this code, and the defect is undefined behaviour on every compiler, so builds elsewhere are fixed too.</p>
+<p><strong><code>DB_TRUNCATE</code> with a subdatabase name destroyed the whole file.</strong> <code>DB-&gt;open</code> with <code>DB_TRUNCATE</code> and a subdatabase name was accepted. It truncated the entire file to zero bytes, destroying every other subdatabase in it, and then failed with <code>EBADF</code>. The documentation already said <code>DB_TRUNCATE</code> cannot be used on a database within a file. It is now refused with <code>EINVAL</code> (<code>BDB5384</code>), and the file is not touched. <code>DB_TRUNCATE</code> on a whole file (no subdatabase name) works as before. An application that relied on the old behaviour was losing data. If you need to empty one subdatabase, use <code>DB-&gt;truncate</code>.</p>
+<p><strong>A lock-order inversion when discarding a written file from the cache.</strong> When the last handle on a file with unflushed writes closed, libdb flushed the file while holding the cache's allocator latch, and the flush takes the file's hash-bucket latch. That is the reverse of the order every other path uses. A debug build (<code>--enable-diagnostic</code>) has a lock-order checker, and it stopped the process with <code>BDB2077 LOCK ORDER VIOLATION</code> and <code>DB_RUNRECOVERY</code>. A <code>DB_TRUNCATE</code> open of an existing file was one way to reach it. A release build has no checker and carried on, but the inverted order is a latent deadlock against threads that take the two latches the other way round. The flush now happens before the allocator latch is taken.</p>
+<p>Each fix has a regression test that fails on 2026.10.7 and passes on 2026.10.7.1: <code>test/db/run_bamc_prev_alias.sh</code>, <code>test/db/run_truncate_subdb.sh</code> and <code>test/db/run_mf_discard_order.sh</code> (the last one in a <code>--enable-diagnostic</code> build).</p>
+<h3 id="also-in-this-release">Also in this release</h3>
+<ul>
+<li>The five Windows Visual Studio solution and project files are stored with normalised line endings, so a fresh checkout no longer shows them as modified.</li>
+<li>CI runs the <code>test/db</code> tier against the plain pthreads mutex on Linux as well as the default hybrid mutex.</li>
+<li>The upgrade guide lists the 2026.10.6 and 2026.10.7 upgrade notes.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

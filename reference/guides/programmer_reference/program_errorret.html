@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Error returns to applications — Berkeley DB 2026.09.11</title>
+  <title>Error returns to applications — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / guides / programmer_reference</nav>
   <main>
@@ -70,14 +70,20 @@ A return value that is less than 0 indicates a condition that was not a system f
 <p><strong>DB_SECONDARY_BAD</strong></p>
 <p>The DB_SECONDARY_BAD error is returned if a secondary index has been corrupted. This may be the result of an application operating on related databases without first associating them.</p>
 <p><strong>DB_SNAPSHOT_CONFLICT</strong></p>
-<p>The DB_SNAPSHOT_CONFLICT error is returned to a transaction started with the <a href="../../api/c/txnbegin.html" class="olink">DB_TXN_SNAPSHOT</a> flag (serializable snapshot isolation, SSI) when Berkeley DB detects a conflicting snapshot update — an attempt to commit an update that conflicts with another concurrent snapshot transaction. The affected transaction must be aborted; the application may then retry it. This return is specific to serializable snapshot isolation.</p>
+<p>The DB_SNAPSHOT_CONFLICT error is returned to a transaction started with the <a href="../../api/c/txnbegin.html" class="olink">DB_TXN_SERIALIZABLE</a> flag (serializable snapshot isolation, SSI) when Berkeley DB detects a conflicting snapshot update — an attempt to commit an update that conflicts with another concurrent snapshot transaction. Handle it exactly as <a href="#program_errorret" class="olink">DB_LOCK_DEADLOCK</a>: abort the transaction and re-run the entire transaction (its reads included) from the beginning, with bounded retries and a short backoff; retrying only the failing operation is wrong because the transaction's snapshot is stale. This return is specific to serializable snapshot isolation.</p>
 <p><strong>DB_SNAPSHOT_UNSAFE</strong></p>
-<p>The DB_SNAPSHOT_UNSAFE error is returned to a transaction started with the <a href="../../api/c/txnbegin.html" class="olink">DB_TXN_SNAPSHOT</a> flag (serializable snapshot isolation, SSI) when Berkeley DB detects a potential serializability anomaly through a read/write anti-dependency: the transaction sits as the pivot of a dangerous structure (it is both the read end and the write end of anti-dependency edges among committed and running transactions) that could otherwise produce a non-serializable schedule. The affected transaction is aborted rather than allowed to commit; the application may then retry it. As with DB_SNAPSHOT_CONFLICT, this return is specific to serializable snapshot isolation.</p>
+<p>The DB_SNAPSHOT_UNSAFE error is returned to a transaction started with the <a href="../../api/c/txnbegin.html" class="olink">DB_TXN_SERIALIZABLE</a> flag (serializable snapshot isolation, SSI) when Berkeley DB detects a potential serializability anomaly through a read/write anti-dependency: the transaction sits as the pivot of a dangerous structure (it is both the read end and the write end of anti-dependency edges among committed and running transactions) that could otherwise produce a non-serializable schedule. The affected transaction is aborted rather than allowed to commit; as with DB_SNAPSHOT_CONFLICT, abort and re-run the whole transaction (reads included). This return is specific to serializable snapshot isolation.</p>
+<p><strong>DB_CONSTRAINT_VIOLATION</strong></p>
+<p>The DB_CONSTRAINT_VIOLATION error is returned by a put on a typed database (see <a href="../../api/c/db_set_schema.html" class="olink">db_set_schema()</a>) when the value being written violates a declared constraint: a NOT NULL field is null, a MAXLEN field or whole DBT is too long, or a VALID constraint's record-codec or field-codec validation fails. The database is left unchanged. A codec that reports its bytes are not well formed (DB_CODEC_MALFORMED, below) during a put is also reported to the application as DB_CONSTRAINT_VIOLATION. This return is specific to databases configured with a schema in an <span class="emphasis"><em>--enable-typed</em></span> build.</p>
+<p><strong>DB_CODEC_MISMATCH</strong></p>
+<p>The DB_CODEC_MISMATCH error is returned by <a href="../../api/c/dbopen.html" class="olink">DB-&gt;open()</a> on a typed database when a codec presented in the schema has the same name and version as the codec the database was created with, but behaves differently — its golden-vector fingerprint (compare, equal, hash, validate and sortkey over the recorded vectors) does not match the one stored in the database's catalog. This is the signal that two builds disagree about what a codec means while claiming the same identity; bump the codec's version whenever its behaviour changes so that an honest version difference is reported as EINVAL rather than as a silent mismatch. This return is specific to databases configured with a schema in an <span class="emphasis"><em>--enable-typed</em></span> build.</p>
+<p><strong>DB_CODEC_MALFORMED</strong></p>
+<p>The DB_CODEC_MALFORMED error is the value a codec or record-codec callback returns to libdb to say that the bytes it was handed are not well formed for that codec. libdb never returns DB_CODEC_MALFORMED from a public call: on the put path it is mapped to DB_CONSTRAINT_VIOLATION (above). It is documented here only so that callback authors use the correct value. This return is specific to databases configured with a schema in an <span class="emphasis"><em>--enable-typed</em></span> build.</p>
 
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

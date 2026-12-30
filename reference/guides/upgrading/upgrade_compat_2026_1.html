@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to compatibility level 2026.1 (libdb-2026.1) — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-compatibility-level-20261-libdb-20261">Upgrading to compatibility level 2026.1 (<code>libdb-2026.1</code>)</h2>
+<p>The first <code>master</code> release after 2026.10.8 moves libdb's <strong>compatibility level</strong> from <code>2026.0.9</code> to <code>2026.1.0</code> (RFC 0020). The shared library is renamed from <code>libdb-2026.0.so</code> to <strong><code>libdb-2026.1.so</code></strong>.</p>
+<p><strong>Your databases and log files do not change.</strong> A database or log written by any 2026.0 release (2026.10.8, 2026.10.7.1, 2026.10.7 and earlier fork releases) opens and recovers with a 2026.1 release. What changes is the library's name and the shared-memory environment.</p>
+<h3 id="what-you-must-do">What you must do</h3>
+<ol type="1">
+<li><p><strong>Relink.</strong> A program dynamically linked against <code>libdb-2026.0.so</code> will not load <code>libdb-2026.1.so</code>; that is the point of the change. Rebuild it against the new release. Change <code>-ldb-2026.0</code> to <code>-ldb-2026.1</code>, and the install prefix <code>/usr/local/BerkeleyDB.2026.0</code> to <code>/usr/local/BerkeleyDB.2026.1</code>.</p></li>
+<li><p><strong>Recreate the environment's region files.</strong> A 2026.1 process refuses to join an environment created at 2026.0:</p>
+<pre><code> BDB1538 Program version 2026.1 doesn&#39;t match environment version 2026.0
+ DB_ENV-&gt;open: DB_VERSION_MISMATCH</code></pre>
+<p>Nothing is read or written when this happens. To move an environment:</p>
+<ol type="1">
+<li>shut down every process using it, including utilities such as <code>db_stat</code>;</li>
+<li>run recovery with the <strong>old</strong> release (<code>db_recover</code>, or open with <code>DB_RECOVER</code>), or confirm the environment was closed cleanly;</li>
+<li>remove the region files (<code>DB_ENV-&gt;remove</code>, or delete <code>__db.0*</code>), but <strong>not</strong> the databases or the logs;</li>
+<li>open the environment with the 2026.1 release, with <code>DB_RECOVER</code> if you like. It recreates the regions and reads the existing logs and databases.</li>
+</ol></li>
+</ol>
+<h3 id="why">Why</h3>
+<p>Between the fork's first release and 2026.10.8 the <code>DB</code> handle grew from 1456 to 1744 bytes and the <code>DBC</code> handle gained a field (concurrent-read cursor sharding). The library allocates these handles, so a single program never noticed. But two different libdb builds loaded into one process, through a plugin and its host for example, could hand each other a <code>DB *</code> of the wrong size, under the same library name. The new name says plainly that the two are not interchangeable.</p>
+<h3 id="who-is-not-affected">Who is not affected</h3>
+<ul>
+<li><strong>The 2026.10.7 long-term-support line</strong> stays at compatibility level 2026.0 and <code>libdb-2026.0.so</code> for its whole life. Install 2026.10.7.N patch releases in place, as before.</li>
+<li><strong>Programs that link libdb statically</strong> need only a rebuild, plus the environment step above if they share an environment with programs on the other level.</li>
+</ul>
+<h3 id="checking-which-level-you-have">Checking which level you have</h3>
+<p><code>db_version(&amp;major, &amp;minor, &amp;patch)</code> returns <code>2026, 1, 0</code> at the new level and <code>2026, 0, 9</code> before it. <code>db.h</code> defines <code>DB_VERSION_MINOR</code> as <code>1</code> or <code>0</code> accordingly.</p>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

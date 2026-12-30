@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Configuring Berkeley DB — Berkeley DB 2026.09.11</title>
+  <title>Configuring Berkeley DB — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / guides / installation</nav>
   <main>
@@ -93,6 +93,8 @@
 <p>To build the Berkeley DB Tcl API, enter --enable-tcl as an argument to configure. This configuration argument expects to find Tcl's tclConfig.sh file in the <code>/usr/local/lib</code> directory. See the --with-tcl argument for instructions on specifying a non-standard location for the Tcl installation. See <a href="../../guides/programmer_reference/tcl.html#tcl_intro" class="olink">Loading Berkeley DB with Tcl</a> for information on sites from which you can download Tcl and which Tcl versions are compatible with Berkeley DB. To build Tcl, you must also build with shared libraries.</p></li>
 <li><p><strong>--enable-test</strong></p>
 <p>To build the Berkeley DB test suite, enter --enable-test as an argument to configure. To run the Berkeley DB test suite, you must also build the Tcl API. This argument should not be specified when configuring to build production binaries.</p></li>
+<li><p><strong>--enable-typed</strong></p>
+<p>To build the typed-data layer (RFC 0014), enter --enable-typed as an argument to configure; the meson equivalent is <code>-Dtyped=enabled</code>. It adds <a href="../../api/c/db_set_schema.html" class="olink">db_set_schema()</a>, <a href="../../api/c/db_get_schema.html" class="olink">db_get_schema()</a> and <a href="../../api/c/db_record_fixed.html" class="olink">db_record_fixed()</a>: a Btree or Hash subdatabase can declare record and field codecs, and libdb enforces NOT NULL, MAXLEN, VALID and UNIQUE on every put. It is off by default. A default build does not compile the layer: its library is byte-identical to one built from a tree without it, and the environment build signature is the same in both builds, so typed and default processes can share one environment. A default or older library refuses to open a typed subdatabase (<code>EINVAL</code>), so data written under a schema is never modified by a library that cannot enforce it.</p></li>
 <li><p><strong>--enable-uimutexes</strong></p>
 <p>To force Berkeley DB to use the UNIX International (UI) mutex interfaces for underlying mutex support, enter --enable-uimutexes as an argument to configure. This is rarely necessary: UI mutexes will be selected automatically on systems where they are the preferred implementation.</p>
 <p>The --enable-uimutexes configuration argument is normally used when there are multiple mutex implementations available and the UI mutex implementation is not the preferred one (for example, on Solaris where the LWP mutexes are used by default).</p>
@@ -100,9 +102,9 @@
 <li><p><strong>--enable-umrw</strong></p>
 <p>Rational Software's Purify product and other run-time tools complain about uninitialized reads/writes of structure fields whose only purpose is padding, as well as when heap memory that was never initialized is written to disk. Specify the --enable-umrw argument during configuration to mask these errors. This argument should not be specified when configuring to build production binaries.</p></li>
 <li><p><strong>--enable-dtrace</strong> [<strong>--enable-perfmon-statistics</strong>]</p>
-<p>To build Berkeley DB with performance event monitoring probes add --enable-dtrace to the configuration options. Both native DTrace (on Solaris and Mac OS X) and the Statically Defined Tracing compatibility layer in Linux SystemTap version 1.1 or better are supported. That compatibility package may be called systemtap-sdt-devel; it includes <code>sys/sdt.h</code>.</p>
-<p>If --enable-perfmon-statistics is combined with --enable-dtrace then additional probes are defined for the tracking variables from which DB's statistics are obtained. They allow DTrace and SystemTap access to these values when they are updated, are the basis of the statistics as displayed db_stat and the API functions that return statistics.</p>
-<p>The --enable-dtrace option may not be specified at the same time as --disable-statistics.</p>
+<p>Build the <code>bdb</code> USDT probes into the library so that DTrace (FreeBSD, illumos, Solaris, macOS) or bpftrace and perf (Linux) can trace a running application. configure uses the <code>dtrace</code> program on the <code>PATH</code>. On Linux that is the SystemTap wrapper: install <code>systemtap-sdt-dev</code> (Debian, Ubuntu) or <code>systemtap-sdt-devel</code> (Fedora, RHEL), which also provides <code>sys/sdt.h</code>. The SystemTap runtime is not needed. <code>--enable-systemtap</code> is a synonym.</p>
+<p>If --enable-perfmon-statistics is combined with --enable-dtrace, probes are also built in where the counters behind <code>db_stat</code> and the <code>*_stat</code> methods are updated. Each such probe passes the counter's new value.</p>
+<p>The --enable-dtrace option may not be specified at the same time as --disable-statistics. Without --enable-dtrace the library contains no probe code.</p>
 <p>For information on Berkeley DB Performance Event Monitoring, see the <a href="../../guides/programmer_reference/program_perfmon.html" class="olink">Performance Event Monitoring</a> section in the <span class="emphasis"><em>Programmer's Reference Guide</em></span>.</p></li>
 <li><p><strong>--enable-localization</strong></p>
 <p>Enable localized error message text, if available. This option should not be used when <code>--enable-stripped_messages</code> is in use.</p></li>
@@ -134,7 +136,7 @@
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

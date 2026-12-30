@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>db_set_schema() — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / api / c</nav>
+  <main>
+<h2 id="db_set_schema">db_set_schema()</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;db.h&gt;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>db_set_schema<span class="op">(</span>DB <span class="op">*</span>db<span class="op">,</span> <span class="dt">const</span> DB_SCHEMA <span class="op">*</span>schema<span class="op">,</span> u_int32_t flags<span class="op">);</span></span></code></pre></div>
+<p>The <code>db_set_schema()</code> function attaches a <strong>typed-data schema</strong> to a database handle, before the handle is opened. A schema declares how the key and/or data bytes of each record are structured (through record codecs and per-field type codecs), and the constraints libdb must enforce on every put — NOT NULL, MAXLEN, VALID and UNIQUE. See RFC 0014 for the full model.</p>
+<p><code>db_set_schema()</code> is available <strong>only in an <code>--enable-typed</code> build</strong>. In a default build the symbol is absent from the library, so a program that calls it fails to link: typed databases cannot be created, read or written by a build that does not understand them (fail-closed). To test for the typed API at compile time, check <code>DB_HAVE_TYPED</code>: <code>db.h</code> defines it (to 1) only in an <code>--enable-typed</code> (meson <code>-Dtyped=enabled</code>) build.</p>
+<pre><code>#ifdef DB_HAVE_TYPED
+    ret = db_set_schema(dbp, &amp;schema, 0);
+#endif</code></pre>
+<p><code>db_set_schema()</code> is a <strong>free function rather than a <code>DB</code> method</strong> by design. Adding a method pointer to the <code>DB</code> handle would change <code>sizeof(DB)</code> (the public ABI) and the environment build signature; the latter would make existing environments refuse to attach. For the same reason the typed layer stores its per-handle state in a process-global side table, not in any libdb structure that is part of the ABI or the region signature.</p>
+<p>The schema is <strong>deep-copied</strong> into libdb-owned memory: the <code>DB_SCHEMA</code>, both record codecs, their <code>types[]</code> arrays, the constraint array and all names are copied. The <code>DB_CODEC</code> structures themselves and any <code>unique_db</code> handles are <em>not</em> copied — the caller must keep them alive until <a href="dbclose.html" class="xref" title="DB-&gt;close()">DB-&gt;close()</a>, as with any libdb callback. Scribbling the caller's original arrays after <code>db_set_schema()</code> returns does not change the stored schema; see <a href="db_get_schema.html" class="olink">db_get_schema()</a>.</p>
+<p><code>db_set_schema()</code> must be called <strong>before</strong> <a href="dbopen.html" class="xref" title="DB-&gt;open()">DB-&gt;open()</a> and may not be called after it. A typed database must be opened as a <strong>named subdatabase in a file</strong> (both a file name and a subdatabase name to <a href="dbopen.html" class="xref" title="DB-&gt;open()">DB-&gt;open()</a>): this is where libdb stores the schema catalog that lets a second process verify that its codecs match the ones the database was created with.</p>
+<p>The <code>db_set_schema()</code> method returns a non-zero error value on failure and 0 on success.</p>
+<h2 id="phase-1-restrictions">Phase 1 restrictions</h2>
+<p>The first release of typed data imposes these limits; each is reported as <code>EINVAL</code> from <code>db_set_schema()</code> or from <a href="dbopen.html" class="xref" title="DB-&gt;open()">DB-&gt;open()</a>:</p>
+<ul>
+<li>The access method must be <code>DB_BTREE</code> or <code>DB_HASH</code>. Heap, Queue and Recno are refused.</li>
+<li>Duplicates (<code>DB_DUP</code>/<code>DB_DUPSORT</code>), compression and database partitioning are not supported on a typed database.</li>
+<li>Partial puts (<code>DB_DBT_PARTIAL</code>) are not supported on a typed database.</li>
+<li>A comparator, prefix or hash function already set on the handle (<code>set_bt_compare</code>, <code>set_bt_prefix</code>, <code>set_h_compare</code>, <code>set_h_hash</code>) is refused; for a typed key the generated comparator or hash is installed by libdb.</li>
+<li>A UNIQUE constraint on a field requires that field's codec to be EQUALIMAGE or MEMCMP, or to supply a <code>sortkey</code> function; a purely byte-compared secondary key cannot express the equality a UNIQUE index needs.</li>
+<li><code>flags</code> must be 0.</li>
+</ul>
+<h2 id="parameters">Parameters</h2>
+<p><strong>schema</strong><br />
+A pointer to a <code>DB_SCHEMA</code> describing the record layout and constraints. It is deep-copied; the codecs it references are not.</p>
+<p><strong>flags</strong><br />
+Must be 0 in this release.</p>
+<h2 id="return-value">Return value</h2>
+<p><code>db_set_schema()</code> returns 0 on success and a non-zero error on failure.</p>
+<h2 id="catalog-fingerprint-and-portability">Catalog, fingerprint and portability</h2>
+<p>When a typed subdatabase is created, libdb writes a schema catalog record alongside it (a <code>__db_typed</code> subdatabase in the same file) and sets a flag on the subdatabase's meta page. The catalog records, for each codec, a <strong>golden vector fingerprint</strong>: a SHA-1 over the codec's name, version, flags and the results of its <code>compare</code>, <code>equal</code>, <code>hash</code>, <code>validate</code> and <code>sortkey</code> functions on the golden vectors the codec supplies. When a second process opens the database, libdb recomputes that fingerprint from the codecs in the presented schema and compares it to the stored one; a mismatch is reported as <a href="../../guides/programmer_reference/program_errorret.html" class="olink">DB_CODEC_MISMATCH</a>.</p>
+<p><strong>The fingerprint is a sampling check, not a proof of equivalence.</strong> It can only observe the codec's behaviour on the finite set of golden vectors. Two codecs that agree on every vector but differ on some other input share a fingerprint and will not be caught; the vectors must therefore exercise the distinctions that matter (ordering, equality classes, NULL handling). Choosing good vectors is the application's responsibility, and bumping a codec's <code>version</code> whenever its behaviour changes is the reliable signal — an honest version difference is reported as <code>EINVAL</code>, which is unambiguous.</p>
+<p><strong>Fail-closed across tools and versions.</strong> The meta-page flag that marks a subdatabase typed is an access-method flag that older or default builds do not recognise. Such a build refuses to open the subdatabase (<code>EINVAL</code>, "illegal flag specified to DB-&gt;open"), which is the intended result: a library that does not understand the schema must not read or write the data (C13, C14).</p>
+<ul>
+<li><a href="db_dump.html" class="olink">db_dump</a> / <a href="db_load.html" class="olink">db_load</a>: the catalog records travel with a dump, but the meta-page flag does not, so a dump/load round trip yields an <em>untyped</em> database that a typed open then refuses. Loading a typed database as typed is a later-phase feature; in this release treat dump/load of a typed subdatabase as fail-closed.</li>
+<li><a href="db_recover.html" class="olink">db_recover</a>: a <code>db_recover</code> built <code>--enable-typed</code> recovers a typed environment with <strong>no codecs registered</strong> — recovery replays the log and never calls a comparator or constraint. A default or older <code>db_recover</code> fails closed on the meta flag, which is correct: a library that does not know the bit must not rewrite the file.</li>
+<li><a href="dbrename.html" class="xref" title="DB-&gt;rename()">DB-&gt;rename()</a>: renaming a typed subdatabase moves its catalog record together with it, so <strong>rename a typed subdatabase only with a typed (<code>--enable-typed</code>) libdb</strong>. A default build has no hook to move the catalog record and would leave it stranded under the old name.</li>
+</ul>
+<h2 id="errors">Errors</h2>
+<p><code>EINVAL</code><br />
+<code>schema</code> is <code>NULL</code>, <code>flags</code> is non-zero, the schema fails one of the validation rules above, a codec's golden-vector self-check fails (for example the vectors are not in compare order, or a MEMCMP or EQUALIMAGE claim is contradicted), or <code>db_set_schema()</code> was called after <a href="dbopen.html" class="xref" title="DB-&gt;open()">DB-&gt;open()</a>.</p>
+<h2 id="class">Class</h2>
+<p><a href="db.html">DB</a></p>
+<h2 id="see-also">See also</h2>
+<p><a href="db_get_schema.html" class="olink">db_get_schema()</a>, <a href="db_record_fixed.html" class="olink">db_record_fixed()</a>, <a href="dbopen.html" class="xref" title="DB-&gt;open()">DB-&gt;open()</a>, <a href="db.html">Database and related methods</a></p>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

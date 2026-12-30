@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2026.12.26 — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-20261226">Upgrading to libdb 2026.12.26</h2>
+<p>libdb 2026.12.26 is a regular release from <code>master</code>. It follows 2026.12.24.</p>
+<blockquote>
+<p><strong>If you use a key file, a TPM, or a custom key provider, read this first.</strong> Releases 2026.12.21 and 2026.12.24 lose the key that encrypts your data the first time the environment's region files are re-created. Do not run recovery, <code>db_recover</code>, or <code>DB_ENV-&gt;remove()</code> on such an environment with either of those releases. Install this release first. See "Data loss with key providers" below.</p>
+</blockquote>
+<p><strong>No upgrade procedure is needed from 2026.12.21 or 2026.12.24.</strong> The compatibility level (2026.1), the soname (<code>libdb-2026.1.so</code>), the public ABI, the shared-memory region format and the database and log formats are all the same. An environment created by either opens with 2026.12.26 and the other way round, and processes from the three releases can share one environment. The library exports one more symbol than 2026.12.24, <code>__crypto_keys_save</code>, which is internal; none was removed, and the sizes of <code>DB_ENV</code>, <code>DB</code>, <code>DBC</code> and <code>DB_TXN</code> are unchanged.</p>
+<p>One rule applies to an <strong>encrypted multiversion</strong> environment (<code>DB_ENV-&gt;set_encrypt()</code> with databases opened <code>DB_MULTIVERSION</code>): stop every process of the older release before you start one of this release. See "Encrypted multiversion environments" below.</p>
+<p>If you are upgrading from a release before 2026.12.21, read <a href="upgrade_2026_12_21.html">Upgrading to libdb 2026.12.21</a> first. That release moved to compatibility level 2026.1, which needs a relink and new region files.</p>
+<h3 id="build-signatures">Build signatures</h3>
+<p>On each platform below, 2026.12.24 and 2026.12.26 built the same way print the same value (<code>dist/env_sig_print.sh</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>2026.12.24</th>
+<th>2026.12.26</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Debian 12, gcc)</td>
+<td><code>0x65f477f8</code></td>
+<td><code>0x65f477f8</code></td>
+</tr>
+<tr>
+<td>Linux aarch64 (Debian 12, gcc)</td>
+<td><code>0x47b3b2d0</code></td>
+<td><code>0x47b3b2d0</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64 (14.5, clang)</td>
+<td><code>0x71b97199</code></td>
+<td><code>0x71b97199</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0x71b97199</code></td>
+<td><code>0x71b97199</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="data-loss-with-key-providers">Data loss with key providers</h3>
+<ul>
+<li><p><strong>The data key was kept only in the region files</strong> (PR #299). This affects 2026.12.21 and 2026.12.24, and only environments encrypted with <code>DB_ENV-&gt;set_encrypt_keyfile()</code>, <code>DB_ENV-&gt;set_encrypt_tpm()</code>, or <code>DB_ENV-&gt;set_encrypt_provider()</code>. Password encryption (<code>DB_ENV-&gt;set_encrypt()</code>) is not affected, and neither is the 2026.10.7 LTS line, which has no key providers.</p>
+<p>With a key provider, libdb encrypts data with a random data key and stores that key, wrapped by your key, in the environment. Those two releases stored it only in the region files (<code>__db.001</code> and the rest). Region files are temporary by design: recovery re-creates them, <code>DB_ENV-&gt;remove()</code> deletes them, a <code>DB_PRIVATE</code> environment never writes them, and a backup does not copy them. Each of those made a new data key, and everything written under the old one became unreadable: the next open fails with <code>BDB2533 log record checksum mismatch</code> and the environment panics.</p>
+<p>This release also writes the wrapped data key to a file named <code>__db_keys</code> in the environment home, before anything is encrypted under it. The file is 104 bytes and holds no secret that the region does not also hold; it has the region files' mode. <code>DB_ENV-&gt;remove()</code> leaves it in place and <code>DB_ENV-&gt;backup()</code> copies it. Opening with a different key is refused with <code>EPERM</code> and changes nothing.</p>
+<p><strong>What to do with an environment created by 2026.12.21 or 2026.12.24:</strong></p>
+<ol type="1">
+<li>Do not run recovery or <code>DB_ENV-&gt;remove()</code> with the old release.</li>
+<li>Install this release.</li>
+<li>Do anything with the environment using this release: a plain open, an open with <code>DB_RECOVER</code>, <code>db_recover</code>, or <code>DB_ENV-&gt;remove()</code>. As long as the region files still exist, the first thing this release does is save the key from them into <code>__db_keys</code>. That was measured for each of those four.</li>
+<li>Add <code>__db_keys</code> to whatever you back up by hand. <code>DB_ENV-&gt;backup()</code> and <code>db_hotbackup</code> copy it for you.</li>
+</ol>
+<p>If the region files of such an environment are already gone (a reboot on a system that keeps them in memory, a recovery or a <code>DB_ENV-&gt;remove()</code> run with the old release), the data key is gone and the data cannot be decrypted. This release then refuses to open the environment with <code>BDB5600 __db_keys is missing: the key that encrypted this environment is lost</code>, and does not make a new key over the old data.</p>
+<p>Test: <code>test/db/run_crypto_dek_persist.sh</code>. Not tested: a TPM provider, Windows, and an encrypted replication group.</p></li>
+</ul>
+<h3 id="encrypted-multiversion-environments">Encrypted multiversion environments</h3>
+<ul>
+<li><p><strong>Freezer files held decrypted pages</strong> (PR #305). Under cache pressure a multiversion environment moves old page versions out of the cache into files named <code>__db.freezer.*</code> in the environment home and reads them back when a snapshot reader needs them. A page that was clean in the cache was written there as the cache held it, which is decrypted, and it was read back with no check. In an encrypted environment those files therefore held record data in the clear, and a page changed in one of them was returned to the reader with no error. This is in Berkeley DB 5.3.28 and in every libdb release before this one.</p>
+<p>This release encrypts such a page on its way out, the same way it is encrypted in its database file, and verifies it on the way back. A changed page now fails that check; as for a page read from a database file, the failure is reported (<code>BDB0684</code>) and the environment must be recovered. The freezer file format and the region format are unchanged.</p>
+<p><strong>Do not run an older release and this one at the same time on a live encrypted multiversion environment.</strong> This release reads the freezer pages an older release wrote. An older release does not understand the pages this release writes and would return them as data. Environments that are not encrypted, or have no multiversion database, are not affected.</p>
+<p>Freezer files are removed when the environment is recovered or removed. If the environment home is on storage that others could read, treat freezer files written by an older release as you would unencrypted copies of the data.</p>
+<p>Test: <code>test/db/run_crypto_freezer.sh</code>. Not tested: queue and hash databases, page sizes other than 1024, and replication.</p></li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li><p><strong><code>DB_ENV-&gt;fileid_reset()</code> and <code>db_load -r fileid</code> could fail with <code>EINVAL</code></strong> (PR #303). Every libdb release since 2026.07.1 is affected; Berkeley DB 5.3.28 is not. The call passed a structure whose size field it never set, and a check added in 2026.07.1 tests that field. Whether the call fails therefore depends on the build: with 2026.12.24 built the default way it failed every time on Linux x86_64 and FreeBSD aarch64 and worked on Linux aarch64 and FreeBSD x86_64. The call is the documented step after copying a database file by hand, and when it fails the copy keeps the original's file id: opened in one environment, the two files then share cache pages, and reads and writes of one reach the other. If you copied database files with a libdb release and ignored a <code>fileid_reset</code> failure, run <code>db_load -r fileid</code> on the copies with this release before you open them next to the originals. Test: <code>test/db/run_fileid_reset.sh</code>.</p></li>
+<li><p><strong>A cursor walk of a hash database with 64 KB pages returned no records</strong> (PR #304). Every libdb release since 2026.07.1 is affected; Berkeley DB 5.3.28 is not. <code>DBC-&gt;get</code> with <code>DB_NEXT</code> returned nothing and with <code>DB_PREV</code> about half the records, and <code>db_dump</code> printed an empty database, all without an error. <code>DB-&gt;get</code> by key, <code>DB-&gt;stat</code> and <code>DB-&gt;verify</code> worked, and no data was lost: the records are returned again with this release. Only the hash access method at the largest page size (65536) is affected. A bounds check added in 2026.07.1 held the page size in 16 bits, where 65536 is 0. Test: <code>test/db/run_pagesize_roundtrip.sh</code>, which now runs every access method at page sizes 512, 4096, 32768 and 65536.</p></li>
+<li><p><strong>Recovery failed on a named in-memory database</strong> (PR #295). When the log being replayed contained the creation of a named in-memory database (a database opened with no file name and a database name, in a transactional environment), recovery stopped with <code>BDB1520 Recovery function for LSN ... failed on forward pass</code> and returned <code>DB_RUNRECOVERY</code>. A Replication Manager site that keeps its replication files in memory (<code>DB_REP_CONF_INMEM</code>) met the same failure when a client first synchronized, and could not start. The cause was a change first released in 2026.09, so every release from 2026.09 through 2026.12.24 has it; Berkeley DB 5.3.28 does not. No data was written wrong: an environment that failed to recover with an earlier release recovers with this one. Test: <code>test/db/run_inmem_recover.sh</code>.</p></li>
+</ul>
+<h3 id="malformed-input">Malformed input</h3>
+<p>Each of these is in Berkeley DB 5.3.28 and in every libdb release before this one.</p>
+<ul>
+<li><strong>Replication Manager: a program that is not a member of the group could crash a site</strong> (PR #292). A site accepts TCP connections on its listening port. Before the connection had identified itself as a group member, the site acted on whatever message arrived first: a message of the wrong type, or one whose size fields did not match its contents, could make it read or write outside a buffer, try to allocate 4 GB, or fail an internal check, and any of those took the whole environment down. A site now checks each message's type against the state of the connection, and its sizes, before acting on it, and closes the connection otherwise. A connection that is not from a known site can only complete the handshake, ask to join or leave, or use a channel. If your sites listen on a network that other machines can reach, install this release. Test: <code>test/db/run_repmgr_wire_fuzz.sh</code> (20 cases).</li>
+<li><strong><code>db_load</code>: a malformed dump could overflow the stack or the heap</strong> (PR #297). A record-number key longer than 31 characters in a print-format dump overflowed a stack buffer; <code>nparts=0</code>, or a bad partition key, wrote outside or freed unallocated memory; a value ending in a backslash was read past its end. All are now refused with a message. Do not run an earlier <code>db_load</code> on a dump file from a source you do not trust. Test: <code>test/db/run_db_load_malformed.sh</code>.</li>
+<li><strong><code>DB_CONFIG</code>: a malformed line could crash every process that opens the environment</strong> (PR #298). A directive that takes a string, written with no value (<code>set_data_dir</code> alone on a line), dereferenced a null pointer; <code>set_lk_partitions 0</code> divided by zero when the lock region was created. Both are now errors with a message. Test: <code>test/db/run_db_config_malformed.sh</code>.</li>
+</ul>
+<p><strong>Two behavior changes come with the <code>DB_CONFIG</code> fix.</strong> Check your <code>DB_CONFIG</code> files for them before you install:</p>
+<ul>
+<li>A line of 256 bytes or more, or a line that contains a NUL byte, is now an error (<code>BDB5595</code>), and the environment does not open. Earlier releases silently cut such a line at 255 bytes and read the rest as a new line, so the tail of a long comment could be obeyed as a directive. No directive needs a line that long except a very long path.</li>
+<li><code>set_lk_partitions 0</code> is now refused with <code>EINVAL</code> (<code>BDB5596</code>) by <code>DB_CONFIG</code> and by <code>DB_ENV-&gt;set_lk_partitions()</code>. Earlier releases accepted it and crashed later, when the lock region was created.</li>
+</ul>
+<h3 id="faster">Faster</h3>
+<p>Both of these were slower than Berkeley DB 5.3.28 in every libdb release since the buffer-replacement change in 2026.10.6. The figures are from a 16-CPU cloud VM, with each build run in turn; treat them as showing the size of the effect, not as exact ratios. The comparison with 2026.12.24 on two 64-core-class bare-metal hosts (x86_64 and aarch64) is in <code>test/audit/QUAL-2026.12.26.md</code>: read throughput from 1 to 96 threads is within 0.97 to 1.06 of 2026.12.24, the 28 mixed-workload cells within 0.95 to 1.08, and an in-order load of a queue into a cache already full is 15 to 36 times faster.</p>
+<ul>
+<li><strong>Opening and closing in-memory databases after a small cache has filled</strong> (PR #296). The cache evicted a page of the database being opened ahead of the pages of databases already closed, and each such eviction created a temporary file, wrote the page, and removed the file. Pages of a closed in-memory or removed database are now taken first, since they can never be read again. This removes a slowdown of up to tenfold that occurred in some runs: whether a run met it depended on which pages the cache happened to choose. Where it occurred, btree and recno open and close went from about 0.10 of the 5.3.28 rate back to that rate. Test: <code>test/db/run_mp_dead_evict.sh</code>.</li>
+<li><strong>Bulk loading into a cache that is already full</strong> (PR #236, known issue R3). When every page in the cache had been used recently, each allocation searched the whole buffer table for a victim. The search is now bounded. An in-order queue load after other work in the same process went from 0.06 of the 5.3.28 rate to 0.77; hash from 0.64 to 0.91. Test: <code>test/db/run_evict_bound.sh</code>.</li>
+</ul>
+<h3 id="known-issues">Known issues</h3>
+<ul>
+<li><strong>Hash: a stored key can become unreachable by <code>DB-&gt;get</code>.</strong> This is in Berkeley DB 5.3.28 and in every libdb release. It needs two keys in one hash bucket page where one key is stored off the page (a key longer than a quarter of the page size) and the other, stored on the page, is a byte-for-byte prefix of it or has it as a prefix. <code>DB-&gt;get</code>, <code>DB-&gt;exists</code> and <code>DB-&gt;del</code> can then fail to find one of the two (<code>DB_NOTFOUND</code>), and a <code>DB-&gt;put</code> of that key adds a second record. The record is not lost: a cursor walk and <code>db_dump</code> return it. <code>DB-&gt;verify</code> does not report it. In a test with 512-byte pages and 40,000 keys built to meet the condition, between 0 and 691 keys were unreachable, depending on the key lengths. If your hash keys can exceed a quarter of the page size and some keys are prefixes of others, use a larger page size or the btree access method until this is fixed. The fix changes how such a page is ordered and needs a compatibility decision; it is not in this release.</li>
+<li><strong>Single-threaded gets and puts on an in-memory btree run at about 0.8 of the Berkeley DB 5.3.28 rate.</strong> A get executes about 18% more instructions than in 5.3.28 and a put about 14% more, spread over many small additions (bounds checks on returned items, per-thread cursor caching, buffer pinning). It is not fixed in this release.</li>
+<li><strong>Bulk loads are still slower than in 5.3.28</strong> (0.77 to 0.91 of its rate with both fixes above).</li>
+<li><strong>Recno and queue inserts, and updates on recno, from 4 or more threads are slower than in 5.3.28</strong> (0.5 to 0.9 of its rate in the 2026-12-25 comparison). Not yet diagnosed.</li>
+<li><strong>Input hardening is not finished.</strong> A review of the code that reads database pages, log records, and replication messages listed about 100 more places where malformed input may be mishandled. Fixes for about 90 of them, each with a test, are written and are being checked against every access method, page size and byte order before they are merged; they will be in the next release. Until then, do not open a database file, or recover a log, from a source you do not trust.</li>
+<li><strong>RFC 0017 hash concurrency (#225) is not in this release.</strong> Review found that it can corrupt a database during a compaction that aborts. It stays in review.</li>
+<li><strong>On 64-core arm64 hosts, read throughput at one thread per core varies between about 1M and 2.7M keys a second from one process to the next.</strong> All threads contend on the shared latch of the root's children. Below 32 threads it does not occur.</li>
+<li><strong>FreeBSD: a process-shared mutex cannot be locked by a process that attaches after every process that had the region mapped has exited</strong> (KNOWN-ISSUES B3). Keep one process attached, or set <code>kern.ipc.umtx_vnode_persistent=1</code>.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

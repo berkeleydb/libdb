@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DB-&gt;set_bt_prefix() — Berkeley DB 2026.09.11</title>
+  <title>DB-&gt;set_bt_prefix() — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / api / c</nav>
   <main>
@@ -64,6 +64,10 @@
 <p>The <strong>dbt2</strong> parameter is a <a href="dbt.html" class="link" title="Chapter 4.  The DBT Handle">DBT</a> representing a database key.</p></li>
 </ul>
 <p>The <strong>bt_prefix_fcn</strong> function must return the number of bytes of the second key parameter that would be required by the Btree key comparison function to determine the second key parameter's ordering relationship with respect to the first key parameter. If the two keys are equal, the key length should be returned. The prefix function must correctly handle any key values used by the application (possibly including zero-length keys). The <strong>data</strong> and <strong>size</strong> fields of the <a href="dbt.html" class="link" title="Chapter 4.  The DBT Handle">DBT</a> are the only fields that may be used for the purposes of this determination, and no particular alignment of the memory to which the <strong>data</strong> field refers may be assumed.</p>
+<h3 id="page-bytes-passed-to-this-callback">Page bytes passed to this callback</h3>
+<p>By default this callback is invoked only on a latched, pinned page, so its page bytes are a self-consistent snapshot of one committed page state.</p>
+<p>Setting <code>DB_OPTREAD</code> in the environment enables the optimistic (pin-free) interior descent, under which application callbacks reached from a page descent may be called on <strong>unvalidated</strong> page bytes: libdb guarantees the bytes lie inside the page frame, but not that they are consistent, and the content may be any byte sequence that happened to be in the frame. Such a callback must then be total over arbitrary bytes — it must terminate and must not fault for any content or any size.</p>
+<p><code>DB_OPTREAD</code> is <strong>off by default</strong> for exactly this reason. The full statement of what is and is not guaranteed, and the list of callback shapes that are unsafe under it, is in <a href="dbset_bt_compare.html" class="xref" title="DB-&gt;set_bt_compare()">DB-&gt;set_bt_compare()</a>.</p>
 <h3 id="errors">Errors</h3>
 <p>The <code>DB-&gt;set_bt_prefix()</code> method may fail and return one of the following non-zero errors:</p>
 <h4 id="einval">EINVAL</h4>
@@ -76,7 +80,7 @@
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

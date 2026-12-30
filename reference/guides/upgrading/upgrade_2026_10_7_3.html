@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2026.10.7.3 — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-20261073">Upgrading to libdb 2026.10.7.3</h2>
+<p>libdb 2026.10.7.3 is the third patch release of the 2026.10.7 long-term support (LTS) line. It contains bug fixes only.</p>
+<p><strong>No upgrade procedure is needed.</strong> The shared-memory region format, the database and log formats, the soname and the public ABI are the same as 2026.10.7, 2026.10.7.1 and 2026.10.7.2 on every platform. An environment created by any of them opens with 2026.10.7.3 and the other way round, and processes from all four releases can share one environment. Install it in place of 2026.10.7.2.</p>
+<p>In a replication group that mixes 2026.10.7.3 with earlier releases, see the election fix below.</p>
+<h3 id="build-signatures">Build signatures</h3>
+<p>The signature depends on the platform and the configure options. On each platform below, 2026.10.7 through 2026.10.7.3 built the same way print the same value.</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>2026.10.7.2</th>
+<th>2026.10.7.3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Debian 12, gcc)</td>
+<td><code>0x841f4ea8</code></td>
+<td><code>0x841f4ea8</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0x56a06689</code></td>
+<td><code>0x56a06689</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64, macOS arm64, Windows</td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-it-fixes">What it fixes</h3>
+<p><strong>A replication election could choose a site with older data.</strong> Each site ranks the votes it receives to pick a winner. The ranking was meant to prefer the site with the newest data, but its last rule, used when two sites' logs end at the same position, ignored which generation of data each site held. Two candidates with logs ending at the same position but different data generations were ranked by whichever vote arrived last. If a majority of sites counted the older site's vote last, that site won, and the site with newer data rolled back its log to match on its next sync, losing transactions it had already acknowledged as durable. The first vote counted was also handled separately, so ties could resolve differently from site to site. The ranking is now one fixed order, applied to every vote the same way: sites that can be elected, then non-zero priority, then newest data generation, then log position, priority, the random tiebreaker and the site's ID. It no longer depends on arrival order, and it never ranks older data above newer.</p>
+<p>This needs two candidates whose logs end at exactly the same position, so it is rare. The conditions were reproduced on real sites; that a network delivers the votes in the losing order is argued, not shown end to end. <code>test/db/run_rep_cmpvote_order.sh</code> runs the vote values captured from those sites through every arrival order. It fails on 2026.10.7.2 and passes on 2026.10.7.3.</p>
+<p>During a rolling upgrade, old and new sites rank the affected ties differently, so in that case an election may need an extra round before the sites agree. It cannot produce two masters. Finish the upgrade promptly.</p>
+<p><strong>A corrupt compressed B-tree record could crash the reader.</strong> A B-tree opened with <code>DB-&gt;set_bt_compress</code> stores records in a compressed form that includes length fields. The decoder trusted those lengths, and a page comes from disk:</p>
+<ul>
+<li>it read each length field before checking that the bytes were there, so a truncated record read past its end;</li>
+<li>it added two lengths without checking for overflow, so a large enough value wrapped around, passed every size check, and made it copy about 4 GB;</li>
+<li>the first record in each group had its length used with no check at all, so one corrupted byte in the file crashed a plain <code>DB-&gt;get</code>.</li>
+</ul>
+<p>Each length is now checked before it is read or used, and a bad record returns <code>EINVAL</code>. Only B-trees with compression enabled, in builds configured with <code>--enable-compression</code>, are affected. <code>test/db/run_bt_decompress_bounds.sh</code> has five cases, including a real database with one length byte corrupted on disk. All five crash on 2026.10.7.2 and pass on 2026.10.7.3.</p>
+<h3 id="also-in-this-release">Also in this release</h3>
+<ul>
+<li>An SSI transaction that aborted with <code>DB_SNAPSHOT_CONFLICT</code> or <code>DB_SNAPSHOT_UNSAFE</code> while upgrading a page for writing also printed <code>BDB3010 error getting a page for writing</code>. The abort was correct and nothing was lost. The message is gone; the return codes are unchanged.</li>
+<li>In a build configured with <code>--enable-diagnostic</code>, the lock-order checker reported a deadlock, and panicked the environment, when a thread held a latch in one environment and took the same-numbered latch in another. A replication application whose send callback writes to a second environment hit it, as did every replication election test. Latches in different environments are no longer compared. Release builds do not include the checker.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

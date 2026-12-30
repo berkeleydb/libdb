@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FreeBSD — Berkeley DB 2026.09.11</title>
+  <title>FreeBSD — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / guides / installation</nav>
   <main>
@@ -49,12 +49,27 @@
 <p>The Berkeley DB library will automatically build with the correct options.</p></li>
 <li><p><strong>I see fsync and close system call failures when accessing databases or log files on NFS-mounted filesystems.</strong></p>
 <p>Some FreeBSD releases are known to return ENOLCK from fsync and close calls on NFS-mounted filesystems, even though the call has succeeded. The Berkeley DB code should be modified to ignore ENOLCK errors, or no Berkeley DB files should be placed on NFS-mounted filesystems on these systems.</p></li>
+<li><p><strong>A second process gets <code>Invalid argument</code> and the environment panics (<code>BDB0061 PANIC: Invalid argument</code>).</strong></p>
+<p>Typical messages are <code>pthread lock failed: Invalid argument</code> or <code>pthread suspend failed: Invalid argument</code>, followed by <code>DB_RUNRECOVERY</code>. It happens when a process opens an environment <strong>after the process that created it has exited</strong>. A common case is a loader that populates the environment and exits, followed by a separate server that attaches.</p>
+<p>The cause is a documented property of FreeBSD's threads library, not an environment defect. <code>libthr(3)</code> says that <em>"process-shared objects require initialization in each process that use them"</em>. libthr keeps each process-shared mutex as a kernel object attached to the backing file. With the default <code>kern.ipc.umtx_vnode_persistent=0</code>, that object is destroyed when the last process unmaps the file. libdb's environment regions are files (<code>__db.001</code>, …), and its mutexes are process-shared pthread objects. So once the creator exits and nothing else has the region mapped, the next process finds mutexes it cannot lock. Linux is not affected.</p>
+<p>Either of these avoids it:</p>
+<ul>
+<li><p>Keep the kernel objects alive after last close:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sysctl</span> kern.ipc.umtx_vnode_persistent=1</span></code></pre></div>
+<p>To make this permanent, add <code>kern.ipc.umtx_vnode_persistent=1</code> to <code>/etc/sysctl.conf</code>.</p></li>
+<li><p>Build libdb with test-and-set mutexes, which do not use pthread objects at all (<strong>x86_64 only</strong>; there is no AArch64 test-and-set mutex in this release):</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">../dist/configure</span> <span class="at">--with-mutex</span><span class="op">=</span>x86_64/gcc-assembly</span></code></pre></div></li>
+</ul>
+<p>On <strong>aarch64 (arm64)</strong>, <code>configure</code> selects plain pthread mutexes, so this limitation affects even single-threaded multi-process use, and the <code>sysctl</code> above is the only workaround. On amd64 the default hybrid mutex reaches the pthread object only under contention, so it is hit less often.</p>
+<p>Both were measured on FreeBSD 14.5: an environment created by an exited process, then driven by 1 to 8 threads, ran with no panics either way. A probe that reproduces the underlying behaviour without libdb is in <code>test/bench/pshared_attach_probe.c</code>.</p></li>
+<li><p><strong>Throughput collapsed above one thread in releases before 2026.10.4.</strong></p>
+<p>Earlier releases destroyed and re-created a process-shared mutex on every transaction and on every contended lock release. On FreeBSD each such destroy walks every live process-shared object in the process (<code>pshared_gc</code> in libthr), and libdb keeps one per cached page, so each destroy was proportional to the cache size. v2026.10.4 removes both call sites, and a 32-thread workload runs about 15 times faster. Upgrade rather than tune around it.</p></li>
 </ol>
 
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

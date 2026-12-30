@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2026.10.5: environment region format change — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-2026105">Upgrading to libdb 2026.10.5</h2>
+<p><strong>libdb 2026.10.5 changes the shared-memory environment region format.</strong> Databases and log files do not change. Only the region files (<code>__db.001</code>, <code>__db.002</code>, …, or the equivalent shared memory segments) are affected, and libdb recreates them from scratch whenever an environment is opened after it has been removed.</p>
+<p>This is the first release of the fork to change the region format. No release has been designated long-term support, and this change was made deliberately in exchange for a large multi-core throughput gain (below).</p>
+<h3 id="what-changed-and-why">What changed and why</h3>
+<p>The lock region's locker allocation used to be serialised by a single latch. libdb 2026.10.5 gives each of the 64 locker stripes its own free list, counters and list of lockers (P12). Locker-allocation latch waits fall 10–140×, and transactional throughput on a 64-core Linux machine rises <strong>+12% to +29%</strong> between 16 and 64 threads compared with 2026.10.4. This depends on the change that shipped in 2026.10.4 to stop freeing and reallocating a locker's mutex on every transaction (P13). Without it, the same per-stripe change <em>loses</em> 18–20%, which is why it was held back until now.</p>
+<p>The new per-stripe state lives in the shared lock region (<code>DB_LOCKREGION</code> grows from 1,000 to 5,064 bytes on LP64), so the environment's build signature changes.</p>
+<h3 id="what-you-will-see-if-you-do-not-follow-the-procedure">What you will see if you do not follow the procedure</h3>
+<p>A 2026.10.5 process that opens an environment created by 2026.10.4 or earlier, or the other way round, fails cleanly:</p>
+<pre><code>BDB1539 Build signature doesn&#39;t match environment
+DB_ENV-&gt;open: DB_VERSION_MISMATCH</code></pre>
+<p>Nothing is read or written in that case. Mixed-version processes can never share one region. That includes a 2026.10.5 process and a 2026.10.4 utility such as <code>db_stat</code> or <code>db_recover</code>.</p>
+<h3 id="procedure">Procedure</h3>
+<p>This is the standard procedure for a release that changes regions but not log or database formats. It is the third case in <a href="upgrade_process.html">Upgrading Berkeley DB installations</a>.</p>
+<ol type="1">
+<li>Shut down every process using the environment, including utilities.</li>
+<li><strong>Still using the old version</strong>, run recovery: <code>db_recover -h &lt;home&gt;</code>, or open the environment with <code>DB_RECOVER</code>.</li>
+<li>Remove the environment's regions: <code>DB_ENV-&gt;remove()</code>, or delete the <code>__db.0*</code> files in the environment home. <strong>Never delete log files or databases.</strong></li>
+<li>Install 2026.10.5. Relink or rebuild everything that uses the library, including any utilities you ship.</li>
+<li>Restart. The first open creates fresh regions in the new format.</li>
+</ol>
+<p>A non-transactional environment can skip step 2.</p>
+<p>There is no database or log upgrade step, and <code>db_upgrade</code> is not needed.</p>
+<h3 id="turning-the-new-behaviour-off-does-not-restore-compatibility">Turning the new behaviour off does not restore compatibility</h3>
+<p><code>DB_NO_LOCKER_SHARD=1</code> disables the per-stripe <em>algorithm</em> at runtime. It does not change the region <em>layout</em>, which is fixed at compile time. A 2026.10.5 binary with the switch set still cannot attach a 2026.10.4 environment. The switch exists for diagnosis and A/B measurement, not for compatibility.</p>
+<h3 id="also-in-this-release">Also in this release</h3>
+<p>The other changes are listed in the <a href="https://github.com/berkeleydb/libdb/releases/tag/v2026.10.5">release notes</a>.</p>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

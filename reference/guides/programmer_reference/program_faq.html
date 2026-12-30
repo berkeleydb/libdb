@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Programmer notes FAQ — Berkeley DB 2026.09.11</title>
+  <title>Programmer notes FAQ — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / guides / programmer_reference</nav>
   <main>
@@ -48,14 +48,14 @@
 <li><p><strong>Why isn't the C++ API exception safe?</strong></p>
 <p>The Berkeley DB C++ API is a thin wrapper around the C API that maps most return values to exceptions, and gives the C++ handles the same lifecycles as their C counterparts. One consequence is that if an exception occurs while a cursor or transaction handle is open, the application must explicitly close the cursor or abort the transaction.</p>
 <p>Applications can be simplified and bugs avoided by creating wrapper classes around <a href="../../api/c/dbc.html" class="olink">DBC</a> and <a href="../../api/c/txn.html" class="olink">TXN</a> that call the appropriate cleanup method in the wrapper's destructor. By creating an instance of the wrappers on the stack, C++ scoping rules will ensure that the destructor is called before exception handling unrolls the block that contains the wrapper object.</p></li>
-<li><p><strong>How do I handle a "pass 4" error when trying to run one of the example Performance Event Monitoring scripts on my Linux system? The library configured with --enable-dtrace and built without error.</strong></p>
-<p>A Linux installation can have SystemTap support for kernel probe points without including the kernel "utrace" module needed to use userspace probes. Pass 4 errors can occur when this required userspace support is not present.</p></li>
+<li><p><strong>My Linux library was configured with --enable-dtrace and built without error. Why can my tracer not find the <code>bdb</code> probes?</strong></p>
+<p>First check that the probes are in the library: <code>readelf -n libdb-2026.0.so | grep -c 'Provider: bdb'</code> must print a number above zero. Then attach by the path of the library the process actually loads, with <code>-</code> in a probe name written <code>__</code> (<code>usdt:/path/to/libdb-2026.0.so:bdb:txn__commit</code>). bpftrace and perf need root, or <code>CAP_BPF</code> and <code>CAP_PERFMON</code>. See <a href="program_perfmon.html">Performance Event Monitoring</a>.</p></li>
 </ol>
 
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

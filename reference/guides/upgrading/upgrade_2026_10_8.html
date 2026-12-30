@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2026.10.8 — Berkeley DB 2026.12.26</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2026.12.26</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-2026108">Upgrading to libdb 2026.10.8</h2>
+<p>libdb 2026.10.8 is a regular release from <code>master</code>. It follows the 2026.10.7 LTS release.</p>
+<p><strong>No upgrade procedure is needed.</strong> The shared-memory region format, the database and log formats, the soname (<code>libdb-2026.0</code>) and the public ABI of a default build are the same as 2026.10.7. An environment created by 2026.10.7 or 2026.10.7.1 opens with 2026.10.8 and the other way round, and processes from these releases can share one environment.</p>
+<h3 id="build-signatures">Build signatures</h3>
+<p>On each platform below, 2026.10.7 and 2026.10.8 built the same way print the same value (<code>dist/env_sig_print.sh</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>2026.10.7</th>
+<th>2026.10.8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Fedora 45, gcc)</td>
+<td><code>0x841f4ea8</code></td>
+<td><code>0x841f4ea8</code></td>
+</tr>
+<tr>
+<td>Linux aarch64 (Debian 12, gcc)</td>
+<td><code>0x10ccbca0</code></td>
+<td><code>0x10ccbca0</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64 (14.5, clang)</td>
+<td><code>0x56a06689</code></td>
+<td><code>0x56a06689</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0x56a06689</code></td>
+<td><code>0x56a06689</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="faster-transactional-writes">Faster transactional writes</h3>
+<p>A cross-release benchmark (<code>test/bench/XREL-2026-10.md</code>) found that transactional inserts and updates had become slower than in Berkeley DB 5.3.28, while reads had become much faster. Two causes are fixed in this release (#228). The scalability changes that caused them are kept.</p>
+<ul>
+<li><strong>The deadlock detector skips its graph when no deadlock is possible.</strong> With detection on every lock conflict, the default for <code>DB_LOCK_DEFAULT</code> with <code>set_lk_detect</code>, each thread that blocks runs the detector before it sleeps. Each run took all 64 locker-table mutexes and walked every locker, even though nearly every conflict is a queue of threads behind one busy page, which cannot deadlock. The detector now checks the objects with waiters first. When every waiter is on one object and none is waiting to upgrade a lock it already holds, it skips the graph. Aborting a deadlock victim now locks only the victim's part of the locker table.</li>
+<li><strong>Inserts and deletes stop locking idle cursor queues.</strong> Each database handle keeps its open cursors in 8 queues so that concurrent readers do not contend. An insert or delete must adjust any cursor positioned near the change, and it locked all 8 queues to look. It now skips a queue that has no cursors, without locking it.</li>
+</ul>
+<p>Measured against 2026.10.7 with transactional <code>xrel_kv</code> (YCSB-style), detection on every conflict, median of 3 runs. Every quoted cell has CV ≤ 10.7%:</p>
+<table>
+<thead>
+<tr>
+<th>Transactional workload</th>
+<th>Linux x86_64 (c6id.metal)</th>
+<th>Linux aarch64 (c7gd.metal)</th>
+<th>FreeBSD aarch64 (c7g.metal)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Btree insert, 1 thread</td>
+<td>1.13×</td>
+<td>1.08×</td>
+<td>1.04×</td>
+</tr>
+<tr>
+<td>Btree insert, 4 threads</td>
+<td>1.43×</td>
+<td>1.65×</td>
+<td>1.50×</td>
+</tr>
+<tr>
+<td>Hash insert, 16 threads</td>
+<td>1.49×</td>
+<td>2.34×</td>
+<td>1.05×</td>
+</tr>
+<tr>
+<td>Recno read-modify-write, 4 threads</td>
+<td>1.88×</td>
+<td>2.47×</td>
+<td>2.38×</td>
+</tr>
+<tr>
+<td>Recno insert, 4 threads</td>
+<td>1.64×</td>
+<td>1.87×</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Btree read, 16 threads</td>
+<td>0.96×</td>
+<td>0.97×</td>
+<td>1.07×</td>
+</tr>
+</tbody>
+</table>
+<p>On Btree, Hash, Queue and Heap, reads, scans and updates are unchanged: 0.95–1.10× across 62 Linux x86_64 cells. Mixed Recno workloads gain 1.0–1.7×, because their updates hit the same detector cost. Recno inserts and updates are still slower than 5.3.28 at 16 or more threads, and so are Btree inserts at 16 threads, where every thread appends to the same last page. See <code>test/bench/XREL-2026-10.md</code> for the full table.</p>
+<p>If your application runs the deadlock detector from a timer (<code>DB_ENV-&gt;lock_detect</code> or <code>db_deadlock</code>) instead of on every conflict, it saw less of the old cost, so it gains less.</p>
+<h3 id="also-in-this-release-since-2026107">Also in this release (since 2026.10.7)</h3>
+<ul>
+<li><strong>Typed data and constraints (RFC 0014)</strong>, opt-in with <code>--enable-typed</code>. A Btree or Hash subdatabase can declare record and field codecs, and libdb enforces NOT NULL, MAXLEN, VALID and UNIQUE on every put. A default build does not compile the layer, its library is byte-identical to one built without it, and its region signature is unchanged. A default or older library refuses to open a typed subdatabase with <code>EINVAL</code>.</li>
+<li><strong>Rust and Zig bindings (RFC 0016)</strong> under <code>lang/rust</code> and <code>lang/zig</code>.</li>
+<li><strong>DTrace and USDT probes</strong> for the log fsync and the asynchronous checkpoint page write.</li>
+<li>The three fixes of 2026.10.7.1: reverse cursor walks (<code>DB_PREV</code>) that could skip records under clang on aarch64, <code>DB_TRUNCATE</code> with a subdatabase name (now refused with <code>EINVAL</code>), and a lock-order inversion when discarding a written file from the cache. See <a href="upgrade_2026_10_7_1.html">Upgrading to libdb 2026.10.7.1</a>.</li>
+<li>The nightly configure-option gate sweeps <code>--enable-typed</code>.</li>
+</ul>
+<h3 id="known-issues">Known issues</h3>
+<ul>
+<li><strong><code>configure</code> cannot guess the build type on Linux aarch64.</strong> The bundled <code>dist/config.guess</code> dates from 2011 and does not recognise <code>aarch64-*-linux</code>. Every release since Berkeley DB 5.3 has it. Pass the triplet explicitly: <code>../dist/configure --build=aarch64-unknown-linux-gnu</code>. FreeBSD aarch64 and macOS arm64 are not affected.</li>
+<li><strong>macOS arm64: two processes contending on one environment can panic</strong> (<code>pthread suspend failed</code>, then <code>BDB0061 PANIC: Invalid argument</code> and <code>DB_RUNRECOVERY</code>). Darwin's process-shared condition variable records the address at which the creating process mapped the region, and a second process maps it elsewhere. It is in the hybrid mutex's blocking path, which 2026.10.7 made the default on macOS arm64. Configuring with <code>--with-mutex=POSIX/pthreads/library</code> avoids it. A fix is in review (#226). Use from a single process, including many threads, is not affected.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>

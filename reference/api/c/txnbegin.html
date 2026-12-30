@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DB_ENV-&gt;txn_begin() — Berkeley DB 2026.09.11</title>
+  <title>DB_ENV-&gt;txn_begin() — Berkeley DB 2026.12.26</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.09.11</span>
+    <span class="ver">Version 2026.12.26</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / api / c</nav>
   <main>
@@ -93,6 +93,13 @@
 <p>A <code>DB_TXN_SERIALIZABLE</code> (SSI) transaction <strong>cannot be prepared for two-phase commit</strong>: <a href="txnprepare.html" class="xref" title="DB_TXN-&gt;prepare()">DB_TXN-&gt;prepare()</a> returns <code>EINVAL</code> for such a transaction, because SSI's conflict status is not frozen at prepare time and a later-detected anomaly could not be honored after the transaction had entered the prepared state.</p>
 <blockquote>
 <p><strong>Fixed after 5.3.34.</strong> Release 5.3.34 had two defects affecting serializable snapshot isolation, both now fixed: a write skew could commit when the second transaction's write landed while the first was inside <a href="txncommit.html" class="xref" title="DB_TXN-&gt;commit()">DB_TXN-&gt;commit()</a> (issue #136), and long-lived environments running many serializable transactions could exhaust the mutex region with <code>ENOMEM</code> because reader bookkeeping was not fully reclaimed (issues #137, #138). Each fix is covered by a regression test that runs in continuous integration.</p>
+</blockquote>
+<p><strong>Retrying an aborted serializable transaction.</strong> Treat <code>DB_SNAPSHOT_CONFLICT</code> and <code>DB_SNAPSHOT_UNSAFE</code> exactly as you treat <code>DB_LOCK_DEADLOCK</code>: abort the transaction and re-run the whole transaction (reads included) from the start. The second attempt sees a newer snapshot and usually succeeds; use bounded retries with a short backoff. Do not retry only the failing operation — the snapshot the transaction read from is stale, so the entire unit of work must be replayed.</p>
+<blockquote>
+<p><strong>A fixed serializability defect (cross-leaf write skew).</strong> Through v5.3.34 and until this fix, <code>DB_TXN_SERIALIZABLE</code> could <em>miss</em> a write skew between records on different leaf pages of a multi-level B-tree and let a non-serializable history commit silently — no error returned. The cause was a page-granularity bug in the SSI conflict scan (a transaction dropped its own SIREAD marker when it write-locked a page it had only read a different key on). It is now fixed and guarded by a regression test (<code>test/isolation/ssi_multiread_skew</code>), so <code>DB_TXN_SERIALIZABLE</code> prevents the skew at every B-tree depth. Serializable isolation on <strong>Hash</strong> remains less thoroughly qualified than on B-tree.</p>
+</blockquote>
+<blockquote>
+<p><strong>Interaction with the optimistic-read fast path (RFC 0007).</strong> The pin-free optimistic B-tree descent (RFC 0007) is <strong>disabled for databases opened <code>DB_MULTIVERSION</code></strong>, and MVCC is required for any snapshot or serializable transaction. A <code>DB_TXN_SNAPSHOT</code> or <code>DB_TXN_SERIALIZABLE</code> transaction therefore always takes the ordinary pin-and-latch descent and gains none of the optimistic-read speedup. This is by design (the optimistic path cannot observe the version chain), not a defect; it is noted so the performance trade-off of enabling MVCC is explicit.</p>
 </blockquote></li>
 <li><p><code>DB_TXN_SYNC</code></p>
 <p>Synchronously flush the log when this transaction commits or prepares. This means the transaction will exhibit all of the ACID (atomicity, consistency, isolation, and durability) properties.</p>
@@ -116,7 +123,7 @@
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.09.11 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>
