@@ -81,7 +81,7 @@ __db_tas_mutex_lock_int(env, mutex, timeout, nowait)
 	DB_MUTEXREGION *mtxregion;
 	DB_THREAD_INFO *ip;
 	db_timespec now, timespec;
-	u_int32_t nspins;
+	u_int32_t backoff, i, npause, nspins;
 	int ret;
 #ifdef HAVE_MUTEX_HYBRID
 	const u_long micros = 0;
@@ -132,6 +132,7 @@ __db_tas_mutex_lock_int(env, mutex, timeout, nowait)
 	ip = NULL;
 
 loop:	/* Attempt to acquire the resource for N spins. */
+	backoff = 1;
 	for (nspins =
 	    mtxregion->stat.st_mutex_tas_spins; nspins > 0; --nspins) {
 #ifdef HAVE_MUTEX_S390_CC_ASSEMBLY
@@ -162,7 +163,13 @@ loop:	/* Attempt to acquire the resource for N spins. */
 			 * Some systems (notably those with newer Intel CPUs)
 			 * need a small pause here. [#6975]
 			 */
-			MUTEX_PAUSE
+			npause = backoff < nspins ? backoff : nspins;
+			for (i = 0; i < npause; i++) {
+				MUTEX_PAUSE
+			}
+			nspins -= npause - 1;
+			if (backoff < MUTEX_BACKOFF_MAX)
+				backoff <<= 1;
 			continue;
 		}
 
@@ -325,7 +332,7 @@ __db_tas_mutex_readlock_int(env, mutex, nowait)
 	DB_MUTEXREGION *mtxregion;
 	DB_THREAD_INFO *ip;
 	int lock;
-	u_int32_t nspins;
+	u_int32_t backoff, i, npause, nspins;
 	int ret;
 #ifndef HAVE_MUTEX_HYBRID
 	u_long micros, max_micros;
@@ -362,6 +369,7 @@ __db_tas_mutex_readlock_int(env, mutex, nowait)
 #endif
 
 loop:	/* Attempt to acquire the resource for N spins. */
+	backoff = 1;
 	for (nspins =
 	    mtxregion->stat.st_mutex_tas_spins; nspins > 0; --nspins) {
 		lock = atomic_read(&mutexp->sharecount);
@@ -372,7 +380,13 @@ loop:	/* Attempt to acquire the resource for N spins. */
 			 * Some systems (notably those with newer Intel CPUs)
 			 * need a small pause here. [#6975]
 			 */
-			MUTEX_PAUSE
+			npause = backoff < nspins ? backoff : nspins;
+			for (i = 0; i < npause; i++) {
+				MUTEX_PAUSE
+			}
+			nspins -= npause - 1;
+			if (backoff < MUTEX_BACKOFF_MAX)
+				backoff <<= 1;
 			continue;
 		}
 
