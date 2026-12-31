@@ -2165,9 +2165,9 @@ struct __dbc {
 	 *
 	 * "part" is the index of the DB handle cursor-queue partition this
 	 * cursor belongs to (DB->cq_parts[part]).  It is assigned when the
-	 * cursor is allocated and never changes, so the cursor is returned to
-	 * the same partition when freed -- even if it is closed by a different
-	 * thread than allocated it.
+	 * cursor is allocated and doesn't depend on the thread that uses or
+	 * closes the cursor.  Only __dbc_idup() changes it, to put a new copy
+	 * in the partition of the cursor it was made from.
 	 *
 	 * !!!
 	 * Explicit representations of structures from queue.h.
