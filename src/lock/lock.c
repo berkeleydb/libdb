@@ -22,6 +22,7 @@ static int __lock_alloclock __P((DB_LOCKTAB *, u_int32_t));
 static int  __lock_freelock __P((DB_LOCKTAB *,
 		struct __db_lock *, DB_LOCKER *, u_int32_t));
 static int  __lock_freeobj __P((DB_LOCKTAB *, DB_LOCKOBJ *, int *));
+static int  __lock_simarker __P((DB_LOCKOBJ *, struct __db_lock *));
 static void __lock_siunlink
 		__P((DB_LOCKTAB *, DB_LOCKOBJ *, struct __db_lock *));
 static int  __lock_getobj
@@ -195,6 +196,26 @@ __lock_si_coalescible(env, lp)
 	td = LOCKER_TD(env, sh_locker);
 	return (td->status == TXN_COMMITTED && IS_MAX_LSN(td->visible_lsn) &&
 	    !F_ISSET(td, TXN_DTL_WCONF));
+}
+
+/*
+ * __lock_simarker --
+ *	Return if a lock is on its object's list of SIREAD markers.  The mode
+ *	does not say: an application may call DB_ENV->lock_get with
+ *	DB_LOCK_SIREAD, and that lock is an ordinary holder.  The caller must
+ *	hold the object's partition mutex.
+ */
+static int
+__lock_simarker(obj, lockp)
+	DB_LOCKOBJ *obj;
+	struct __db_lock *lockp;
+{
+	struct __db_lock *lp;
+
+	SH_TAILQ_FOREACH(lp, &obj->sireaders, links, __db_lock)
+		if (lp == lockp)
+			return (1);
+	return (0);
 }
 
 /*
@@ -514,16 +535,25 @@ __lock_sicommit(env, sh_locker, is_commit)
 		if (lp->mode != DB_LOCK_SIREAD)
 			continue;
 		obj = (DB_LOCKOBJ *)SH_OFF_TO_PTR(lp, lp->obj, DB_LOCKOBJ);
-		/* Detach from the locker so normal release leaves it alone. */
-		SH_LIST_REMOVE(lp, locker_links, __db_lock);
 		if (is_commit) {
-			/* Marker persists on the object's sireaders list. */
+			/*
+			 * Detach from the locker so normal release leaves it
+			 * alone.  Marker persists on the object's sireaders
+			 * list.
+			 */
+			SH_LIST_REMOVE(lp, locker_links, __db_lock);
 			detached++;
 			continue;
 		}
 		/* Abort: drop the marker entirely. */
 		ndx = obj->indx;
 		OBJECT_LOCK_NDX(lt, region, ndx);
+		if (!__lock_simarker(obj, lp)) {
+			/* An application's lock; normal release frees it. */
+			OBJECT_UNLOCK(lt, region, ndx);
+			continue;
+		}
+		SH_LIST_REMOVE(lp, locker_links, __db_lock);
 		__lock_siunlink(lt, obj, lp);
 		if (atomic_read_relaxed(&region->nsireaders) > 0)
 			(void)atomic_dec(env, &region->nsireaders);
@@ -2332,7 +2362,8 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		 * use-after-free for anyone walking it.  Remove from the list
 		 * the lock is actually on.
 		 */
-		if (lockp->mode == DB_LOCK_SIREAD)
+		if (lockp->mode == DB_LOCK_SIREAD &&
+		    __lock_simarker(sh_obj, lockp))
 			__lock_siunlink(lt, sh_obj, lockp);
 		else
 			SH_TAILQ_REMOVE(&sh_obj->holders,
