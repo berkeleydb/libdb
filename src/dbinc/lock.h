@@ -257,7 +257,7 @@ typedef struct __db_lockregion { /* SHARED */
 					   Atomic: inc/dec happen under different
 					   partition mutexes.  Not required to be
 					   exact. */
-	db_atomic_t	si_trigger;	/* SSI: sweep when nsireaders passes this. */
+	db_atomic_t	si_trigger;	/* SSI: nsireaders for next sweep. */
 	int32_t		nmodes;		/* Number of modes in conflict table. */
 	DB_LOCK_STAT	stat;		/* stats about locking. */
 } DB_LOCKREGION;

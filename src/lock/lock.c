@@ -413,9 +413,10 @@ __lock_sitrigger(region, lower_only)
  * __lock_sicleanup --
  *	Garbage-collect SIREAD locks that are no longer needed for
  *	serializable-snapshot conflict detection.  Visits only the objects that
- *	have markers, so the cost does not depend on the size of the lock table.  The oldest active
- *	read LSN is computed once up front (before any partition mutex is held,
- *	since __txn_oldest_reader takes the txn system lock).
+ *	have markers, so the cost does not depend on the size of the lock table.
+ *	The oldest active read LSN is computed once up front (before any
+ *	partition mutex is held, since __txn_oldest_reader takes the txn system
+ *	lock).
  *
  * PUBLIC: int __lock_sicleanup __P((ENV *));
  */
@@ -1799,7 +1800,8 @@ upgrade:	lp = R_ADDR(&lt->reginfo, lock->off);
 	case GRANT:
 		newl->status = DB_LSTAT_HELD;
 		if (safe_si && lock_mode == DB_LOCK_SIREAD) {
-			if (SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) == NULL)
+			if (SH_TAILQ_FIRST(
+			    &sh_obj->sireaders, __db_lock) == NULL)
 				SH_TAILQ_INSERT_TAIL(
 				    &SI_OBJS(lt, part_id), sh_obj, si_links);
 			SH_TAILQ_INSERT_TAIL(&sh_obj->sireaders, newl, links);
