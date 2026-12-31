@@ -430,19 +430,19 @@ __lock_sicommit(env, sh_locker, is_commit)
 
 	/*
 	 * The locker's heldby list and flags (nlocks, DB_LOCKER_FREED, si_ref
-	 * on the detail) are protected by LOCK_LOCKERS -- the same latch the
-	 * deadlock detector holds when it reads locker flags -- while the
+	 * on the detail) are protected by the locker's stripe -- the deadlock
+	 * detector holds every stripe when it reads locker flags -- while the
 	 * object's sireaders list needs the object partition mutex.
 	 * LOCK_SYSTEM_LOCK alone does NOT serialize either when the lock table
 	 * is partitioned (it is then a no-op), so touching these lists under
 	 * LOCK_SYSTEM_LOCK only, as before, raced the deadlock detector and
 	 * concurrent lock_get/put -- a use-after-free of SIREAD markers.
-	 * Hold LOCK_LOCKERS across the walk and nest OBJECT_LOCK inside it for
-	 * the sireaders op (LOCK_LOCKERS -> object is the order the deadlock
-	 * detector also uses).
+	 * Hold the stripe across the walk and nest OBJECT_LOCK inside it for
+	 * the sireaders op (stripe -> object is the order the deadlock detector
+	 * also uses).
 	 */
 	LOCK_SYSTEM_LOCK(lt, region);
-	LOCK_LOCKERS(env, region);
+	LOCK_LOCKER_WRITE(env, region, sh_locker->id);
 	for (lp = SH_LIST_FIRST(&sh_locker->heldby, __db_lock);
 	    lp != NULL; lp = next_lock) {
 		next_lock = SH_LIST_NEXT(lp, locker_links, __db_lock);
@@ -471,7 +471,7 @@ __lock_sicommit(env, sh_locker, is_commit)
 	}
 	if (is_commit && detached > 0)
 		F_SET(sh_locker, DB_LOCKER_FREED);
-	UNLOCK_LOCKERS(env, region);
+	UNLOCK_LOCKER_WRITE(env, region, sh_locker->id);
 	LOCK_SYSTEM_UNLOCK(lt, region);
 
 	return (ret);
