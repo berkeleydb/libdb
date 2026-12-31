@@ -920,6 +920,19 @@ typedef volatile unsigned char tsl_t;
  */
 #ifndef	MUTEX_PAUSE
 #define	MUTEX_PAUSE
+#define	MUTEX_BACKOFF_MAX	1
+#endif
+
+/*
+ * The most MUTEX_PAUSEs between two looks at a busy test-and-set mutex.  Each
+ * look takes the mutex's cache line away from the thread that has to release
+ * it, so a waiter doubles its pauses up to this limit.  The pauses count
+ * against the spin limit: a waiter that spins longer than before keeps the CPU
+ * from the mutex's owner when there are more threads than CPUs.  Without a
+ * pause instruction there is nothing to wait with, so look every time.
+ */
+#ifndef	MUTEX_BACKOFF_MAX
+#define	MUTEX_BACKOFF_MAX	1024
 #endif
 
 /*
