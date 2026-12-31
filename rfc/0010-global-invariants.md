@@ -183,8 +183,8 @@ checkpoint depends on.
 ### C4 — SIREAD GC at checkpoint cannot drop a marker a live edge still needs
 
 `__lock_sicleanup` (`lock.c:209`) runs from the checkpoint path
-(`txn_chkpt.c:157`) and from a pressure trigger in `txn_begin`
-(`txn.c:326-328`, threshold `st_objects / SI_CLEANUP_TRIGGER_DIV`, `txn.c:71`).
+(`txn_chkpt.c:157`) and from a pressure trigger in `txn_begin`, once
+`SI_SWEEP_INTERVAL` markers have been added to what the last sweep had to leave.
 The reclamation predicate is in `__lock_siclean_obj` (`lock.c:106`) and has
 exactly two conditions, both necessary:
 
