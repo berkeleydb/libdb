@@ -372,16 +372,16 @@ __lock_sitrigger(region, lower_only)
 	int lower_only;
 {
 	atomic_value_t trigger;
-	u_int32_t n;
+	u_int32_t max, n;
 
 	/* Each marker takes one of each of these, so leave most of them free. */
 	n = SI_SWEEP_INTERVAL;
-	if (region->stat.st_maxlocks != 0)
-		n = min(n, region->stat.st_maxlocks / 4);
-	if (region->stat.st_maxlockers != 0)
-		n = min(n, region->stat.st_maxlockers / 4);
-	if (region->stat.st_maxobjects != 0)
-		n = min(n, region->stat.st_maxobjects / 4);
+	if ((max = region->stat.st_maxlocks) != 0 && max / 4 < n)
+		n = max / 4;
+	if ((max = region->stat.st_maxlockers) != 0 && max / 4 < n)
+		n = max / 4;
+	if ((max = region->stat.st_maxobjects) != 0 && max / 4 < n)
+		n = max / 4;
 
 	trigger = atomic_read_relaxed(&region->nsireaders) + (atomic_value_t)n;
 	if (!lower_only || trigger < atomic_read_relaxed(&region->si_trigger))
