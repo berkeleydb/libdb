@@ -22,8 +22,9 @@
 #   EXTRA_ARMS="spin400=DB_CONFIG is not an env var; use ARMS for DB_CONFIG arms"
 #
 # NOTE: the DB_MUTEX_BACKOFF (bounded exponential backoff) and
-# DB_TXN_LATCH_SPLIT (M1) arms were removed with those switches -- the backoff
-# never beat base on any measured hardware and M1 was -31% and SIGSEGV'd
+# DB_TXN_LATCH_SPLIT (M1) arms were removed with those switches.  The backoff
+# had only been measured with small caps on 16 CPUs; the library now always
+# backs off, with a larger cap (MUTEX_BACKOFF_MAX).  M1 was -31% and SIGSEGV'd
 # (test/bench/METAL-AB-2026-10.md).  The telling arms are now {base, s5}.
 #
 # Choose with ARMS="base align64 ..." (default: all of the above).
