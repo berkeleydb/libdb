@@ -168,7 +168,13 @@ loop:	/* Attempt to acquire the resource for N spins. */
 				MUTEX_PAUSE
 			}
 			nspins -= npause - 1;
-			if (backoff < MUTEX_BACKOFF_MAX)
+			/*
+			 * Only its owner ever waits for a logical lock's mutex,
+			 * so there are no other looks to space out, and backing
+			 * off would only delay noticing that it was granted.
+			 */
+			if (backoff < MUTEX_BACKOFF_MAX &&
+			    !F_ISSET(mutexp, DB_MUTEX_LOGICAL_LOCK))
 				backoff <<= 1;
 			continue;
 		}

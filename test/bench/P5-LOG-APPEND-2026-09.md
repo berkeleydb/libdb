@@ -275,7 +275,10 @@ The hangs occurred only while several 96-thread sweeps overlapped on 96 cores,
 where a 6-second run cannot finish inside a 40-second timeout. No libdb defect.
 Relatedly, an early single-rep probe suggested large gains from low spin counts;
 properly repeated, the default (4800 = 96 × `MUTEX_SPINS_PER_PROCESSOR`) was
-*best* at t=8 (145,204 vs 110,286 at spins=1). `tas_spins` is not a lever.
+*best* at t=8 (145,204 vs 110,286 at spins=1). `tas_spins` is not a lever at
+that thread count.  Measurements in December 2026 at 16 threads and more found
+that how a waiter spins matters a great deal; see `MUTEX_BACKOFF_MAX` in
+`src/dbinc/mutex_int.h`.
 
 ## 10. Reproducing
 

@@ -32,6 +32,10 @@ set). A future, correct split would be a new change with its own measurement.
 
 ## TAS bounded exponential backoff (`DB_MUTEX_BACKOFF`)
 
+**Later note (December 2026):** the measurement this section asks for was made on
+many-core metal and favoured a backoff with a much larger cap, so the library now
+always backs off. There is no switch. See `MUTEX_BACKOFF_MAX`.
+
 A complete opt-in (`7c2c44c1b`): default cap 1 was exactly the historical
 one-pause-per-poll loop; `DB_MUTEX_BACKOFF=<cap>` doubled pauses between polls.
 
