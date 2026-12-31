@@ -69,6 +69,12 @@
  */
 #define	MAX_MVCC_MUTEXES	250
 #define	MAX_INUSE_OVER_BASE	400
+/*
+ * How much higher the second half's peak may be.  The peak of a sawtooth moves
+ * by a slot or two from one period to the next, while a leak of one slot for
+ * each transaction adds CYCLES / 2.
+ */
+#define	PEAK_SLACK		16
 
 static DB_ENV *env;
 static DB *accounts, *journal;
@@ -360,16 +366,16 @@ done:	printf("final mode=%s cycles=%d enomem=%d in_use=%lu->%lu (peak %lu) "
 	}
 	/*
 	 * The leak signature: the counts track the cycle count.  A plateau or
-	 * sawtooth has equal peaks in both halves of the run; a per-transaction
-	 * leak makes the second half's peak strictly larger.
+	 * sawtooth has nearly equal peaks in both halves of the run; a
+	 * per-transaction leak makes the second half's peak much larger.
 	 */
-	if (first_mvcc != 0 && second_mvcc > first_mvcc) {
+	if (first_mvcc != 0 && second_mvcc > first_mvcc + PEAK_SLACK) {
 		fprintf(stderr, "FAIL: peak \"txn mvcc\" mutexes rose from %lu "
 		    "(first half) to %lu (second half) -- reaped details still "
 		    "leak their mvcc_mtx\n", first_mvcc, second_mvcc);
 		ret = 1;
 	}
-	if (first_inuse != 0 && second_inuse > first_inuse) {
+	if (first_inuse != 0 && second_inuse > first_inuse + PEAK_SLACK) {
 		fprintf(stderr, "FAIL: peak mutex slots in use rose from %lu "
 		    "(first half) to %lu (second half)\n",
 		    (u_long)first_inuse, (u_long)second_inuse);
