@@ -936,6 +936,17 @@ typedef volatile unsigned char tsl_t;
 #endif
 
 /*
+ * The same for exclusive waits on the lock table's mutexes.  A few threads that
+ * wait for each other's locks take these often and hold them briefly, and
+ * longer pauses cost them more than the extra looks do.
+ */
+#if MUTEX_BACKOFF_MAX > 64
+#define	MUTEX_BACKOFF_LOCK_MAX	64
+#else
+#define	MUTEX_BACKOFF_LOCK_MAX	MUTEX_BACKOFF_MAX
+#endif
+
+/*
  * If no native atomic support is available then use mutexes to
  * emulate atomic increment, decrement, and compare-and-exchange.
  * The address of the atomic value selects which of a small number
@@ -1027,9 +1038,9 @@ struct __db_mutex_t { /* SHARED */	/* Mutex. */
 
 	db_mutex_t mutex_next_link;	/* Linked list of free mutexes. */
 
-#ifdef HAVE_STATISTICS
 	int	  alloc_id;		/* Allocation ID. */
 
+#ifdef HAVE_STATISTICS
 	u_int32_t mutex_set_wait;	/* Granted after wait. */
 	u_int32_t mutex_set_nowait;	/* Granted without waiting. */
 #ifdef HAVE_SHARED_LATCHES

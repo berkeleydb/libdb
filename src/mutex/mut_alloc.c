@@ -173,11 +173,7 @@ nomem:			__db_errx(env, DB_STR("2034",
 	if (LF_ISSET(DB_MUTEX_PROCESS_ONLY))
 		dbenv->thread_id(dbenv, &mutexp->pid, NULL);
 
-#ifdef HAVE_STATISTICS
 	mutexp->alloc_id = alloc_id;
-#else
-	COMPQUIET(alloc_id, 0);
-#endif
 
 	if ((ret = __mutex_init(env, *indxp, flags)) != 0)
 		(void)__mutex_free_int(env, 0, indxp);
