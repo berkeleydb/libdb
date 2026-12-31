@@ -12,7 +12,7 @@
  *
  * Each committed writer to a DB_MULTIVERSION database leaves a transaction
  * detail in the region until its last old page version goes away.  A
- * checkpoint then purges the versions, which releases thousands of details at
+ * checkpoint then purges the versions, which releases all of those details at
  * once.  If they go back to the region allocator they leave holes that every
  * later begin and commit searches while holding the environment's region mutex.
  *
@@ -34,7 +34,12 @@
 
 #include "db.h"
 
-#define	NWRITER	4000		/* Writers whose details are parked. */
+/*
+ * Writers whose details are parked.  Purging their page versions destroys a
+ * mutex for each, and FreeBSD's thread library walks every shared mutex in the
+ * process to do that, so a few thousand would take minutes there.
+ */
+#define	NWRITER	1000
 #define	NAFTER	200		/* Transactions measured afterwards. */
 
 static unsigned long allocs;	/* Last allocation count printed. */
@@ -83,7 +88,7 @@ env_open(const char *home, int small)
 	CHK(dbenv->set_cachesize(dbenv, 0, 64 * 1024 * 1024, 1));
 	CHK(dbenv->set_flags(dbenv, DB_TXN_NOSYNC, 1));
 	if (small)
-		CHK(dbenv->set_memory_max(dbenv, 0, 6 * 1024 * 1024));
+		CHK(dbenv->set_memory_max(dbenv, 0, 3 * 1024 * 1024));
 	CHK(dbenv->open(dbenv, home, DB_CREATE | DB_INIT_LOCK | DB_INIT_LOG |
 	    DB_INIT_MPOOL | DB_INIT_TXN | DB_THREAD, 0600));
 	return (dbenv);
