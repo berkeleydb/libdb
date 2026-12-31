@@ -130,7 +130,7 @@
 
 #define	HOME		"TESTDIR_ssi_gc_pressure"
 #define	NFILLER_KEYS	512		/* width of the filler keyspace */
-#define	GC_TRIGGER_DIV	8u		/* mirrors SI_CLEANUP_TRIGGER_DIV */
+#define	GC_INTERVAL	100u		/* mirrors SI_SWEEP_INTERVAL */
 
 static DB_ENV	*env;
 static DB	*db_a, *db_b, *db_f;
@@ -538,7 +538,7 @@ main(int argc, char *argv[])
 		die("lock_stat", rc);
 	if (lstat->st_maxnlocks > hwm_locks)
 		hwm_locks = lstat->st_maxnlocks;
-	gc_threshold = lstat->st_objects / GC_TRIGGER_DIV;
+	gc_threshold = GC_INTERVAL;
 	printf("    lock region: st_objects=%lu (sweep threshold %lu markers)"
 	    " st_nobjects=%lu st_nlockers=%lu st_nlocks=%lu"
 	    " hwm-live-locks=%lu sampled-peak=%lu\n",

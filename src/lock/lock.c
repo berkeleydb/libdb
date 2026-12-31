@@ -170,9 +170,7 @@ __lock_vec_api(env, lid, flags, list, nlist, elistp)
  *	nothing, and the marker population -- plus the TXN_DETAIL each marker
  *	pins through si_ref -- grows with the TRANSACTION count until the txn
  *	region cannot allocate another detail (BDB4525).  Coalescing bounds the
- *	population by the number of lock OBJECTS instead, which is the ceiling
- *	SI_CLEANUP_TRIGGER_DIV already advertises to the operator via
- *	DB_ENV->lock_stat_print.  It makes the documented bound TRUE.
+ *	population by the number of lock OBJECTS instead.
  *
  *	MEMORY ORDERING.  status, visible_lsn and flags are read without
  *	TXN_SYSTEM_LOCK, exactly as the existing status and COMMITLSN reads in
@@ -359,6 +357,38 @@ reclaim:	__lock_siunlink(lt, obj, lp);
 }
 
 /*
+ * __lock_sitrigger --
+ *	Set the marker count at which txn_begin sweeps next: the present count
+ *	plus SI_SWEEP_INTERVAL, or less if the configured maximums are small.
+ *	With lower_only, never raise it: only a sweep may do that, or frequent
+ *	callers would put the next sweep off for ever.  Needs no mutex; the
+ *	trigger is a hint and the next sweep sets it again.
+ *
+ * PUBLIC: void __lock_sitrigger __P((DB_LOCKREGION *, int));
+ */
+void
+__lock_sitrigger(region, lower_only)
+	DB_LOCKREGION *region;
+	int lower_only;
+{
+	atomic_value_t trigger;
+	u_int32_t n;
+
+	/* Each marker takes one of each of these, so leave most of them free. */
+	n = SI_SWEEP_INTERVAL;
+	if (region->stat.st_maxlocks != 0)
+		n = min(n, region->stat.st_maxlocks / 4);
+	if (region->stat.st_maxlockers != 0)
+		n = min(n, region->stat.st_maxlockers / 4);
+	if (region->stat.st_maxobjects != 0)
+		n = min(n, region->stat.st_maxobjects / 4);
+
+	trigger = atomic_read_relaxed(&region->nsireaders) + (atomic_value_t)n;
+	if (!lower_only || trigger < atomic_read_relaxed(&region->si_trigger))
+		__os_atomic_store(&region->si_trigger, trigger);
+}
+
+/*
  * __lock_sicleanup --
  *	Garbage-collect SIREAD locks that are no longer needed for
  *	serializable-snapshot conflict detection.  Visits only the objects that
@@ -385,6 +415,9 @@ __lock_sicleanup(env)
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
 
+	/* Keep other threads from starting a sweep while this one runs. */
+	__lock_sitrigger(region, 0);
+
 	if ((ret = __txn_oldest_reader(env, &old_lsn)) != 0)
 		return (ret);
 
@@ -405,6 +438,7 @@ __lock_sicleanup(env)
 		MUTEX_UNLOCK_PARTITION(lt, region, i);
 	}
 	LOCK_SYSTEM_UNLOCK(lt, region);
+	__lock_sitrigger(region, 0);
 
 	/*
 	 * Reclaim committed-reader lockers whose last marker was just removed
@@ -450,14 +484,14 @@ __lock_sicommit(env, sh_locker, is_commit)
 	DB_LOCKOBJ *obj;
 	struct __db_lock *lp, *next_lock;
 	u_int32_t ndx;
-	int detached, freed, ret;
+	int detached, dropped, freed, ret;
 
 	if (!LOCKING_ON(env) || sh_locker == NULL)
 		return (0);
 
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
-	detached = ret = 0;
+	detached = dropped = ret = 0;
 
 	/*
 	 * The locker's heldby list and flags (nlocks, DB_LOCKER_FREED, si_ref
@@ -496,6 +530,7 @@ __lock_sicommit(env, sh_locker, is_commit)
 		if (sh_locker->td_off != INVALID_ROFF)
 			(void)atomic_dec(env, &LOCKER_TD(env, sh_locker)->si_ref);
 		sh_locker->nlocks--;
+		dropped = 1;
 		/*
 		 * Freeing the object cannot need the region mutex, which must
 		 * not be taken under LOCK_LOCKERS: a marker's object is a page
@@ -512,6 +547,13 @@ __lock_sicommit(env, sh_locker, is_commit)
 		F_SET(sh_locker, DB_LOCKER_FREED);
 	UNLOCK_LOCKERS(env, region);
 	LOCK_SYSTEM_UNLOCK(lt, region);
+
+	/*
+	 * The last sweep may have allowed for these markers.  Without this, a
+	 * large scan that aborts would leave the trigger far above the count.
+	 */
+	if (dropped)
+		__lock_sitrigger(region, 1);
 
 	return (ret);
 }

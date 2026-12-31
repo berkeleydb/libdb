@@ -228,6 +228,7 @@ __lock_region_init(env, lt)
 	region->stat.st_maxlocks = dbenv->lk_max;
 	region->stat.st_maxlockers = dbenv->lk_max_lockers;
 	region->stat.st_maxobjects = dbenv->lk_max_objects;
+	__lock_sitrigger(region, 0);
 	region->stat.st_initlocks = region->stat.st_locks = dbenv->lk_init;
 	region->stat.st_initlockers =
 	     region->stat.st_lockers = dbenv->lk_init_lockers;

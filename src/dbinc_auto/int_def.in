@@ -1139,6 +1139,7 @@
 #define	__db_ct_memeq __db_ct_memeq@DB_VERSION_UNIQUE_NAME@
 #define	__db_explicit_bzero __db_explicit_bzero@DB_VERSION_UNIQUE_NAME@
 #define	__lock_vec_pp __lock_vec_pp@DB_VERSION_UNIQUE_NAME@
+#define	__lock_sitrigger __lock_sitrigger@DB_VERSION_UNIQUE_NAME@
 #define	__lock_sicleanup __lock_sicleanup@DB_VERSION_UNIQUE_NAME@
 #define	__lock_sicommit __lock_sicommit@DB_VERSION_UNIQUE_NAME@
 #define	__lock_vec __lock_vec@DB_VERSION_UNIQUE_NAME@

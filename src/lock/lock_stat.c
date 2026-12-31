@@ -491,10 +491,11 @@ __lock_print_stats(env, flags)
 	 * own regions.  region->nsireaders is a db_atomic_t read exactly as the
 	 * lock-get hot path reads it (relaxed, no region lock), and it is a
 	 * deliberately approximate GC hint -- treat it as a trend, not an exact
-	 * population.  Its bound is not a configured maximum but the sweep
-	 * trigger (st_objects / SI_CLEANUP_TRIGGER_DIV), so report it against
-	 * that ceiling: near or over 100% means the sweep is not keeping up,
-	 * which is the actual #137 signature.  Programmatic equivalents for
+	 * population.  Report it against the count at which the next sweep
+	 * runs.  That count is what the last sweep had to leave plus
+	 * SI_SWEEP_INTERVAL, so the percentage always climbs to 100 and drops
+	 * back; the #137 signature is both numbers rising from one report to
+	 * the next.  Programmatic equivalents for
 	 * this signal are st_nlockers (committed readers retain their locker
 	 * until their last marker is reclaimed) and DB_TXN_STAT.st_nsnapshot
 	 * (the details those markers pin).
@@ -502,7 +503,8 @@ __lock_print_stats(env, flags)
 	__db_util_pct(env, "SSI committed-reader SIREAD markers live",
 	    (u_long)atomic_read_relaxed(&((DB_LOCKREGION *)
 	    ((DB_LOCKTAB *)env->lk_handle)->reginfo.primary)->nsireaders),
-	    (u_long)(sp->st_objects / SI_CLEANUP_TRIGGER_DIV));
+	    (u_long)atomic_read_relaxed(&((DB_LOCKREGION *)
+	    ((DB_LOCKTAB *)env->lk_handle)->reginfo.primary)->si_trigger));
 
 	__os_ufree(env, sp);
 
