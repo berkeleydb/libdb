@@ -153,7 +153,8 @@ __log_open(env)
 		    __log_set_config_int(dbenv, dbenv->lg_flags, 1, 0)) != 0)
 			return (ret);
 	}
-	dblp->reginfo.mtx_alloc = lp->mtx_region;
+	dblp->reginfo.mtx_alloc =
+	    ((REGENV *)env->reginfo->primary)->mtx_regenv;
 
 	return (0);
 
@@ -220,8 +221,14 @@ __log_init(env, dblp)
 	lp = dblp->reginfo.primary;
 	memset(lp, 0, sizeof(*lp));
 
-	/* We share the region so we need the same mutex. */
-	lp->mtx_region = ((REGENV *)env->reginfo->primary)->mtx_regenv;
+	/*
+	 * The log has a mutex of its own, although it shares the environment's
+	 * region.  Every log record takes this one, and every transaction
+	 * begin and end takes the environment's.
+	 */
+	if ((ret =
+	    __mutex_alloc(env, MTX_LOG_REGION, 0, &lp->mtx_region)) != 0)
+		return (ret);
 
 	lp->fid_max = 0;
 	SH_TAILQ_INIT(&lp->fq);
@@ -940,7 +947,10 @@ __log_env_refresh(env)
 	 */
 	if (F_ISSET(env, ENV_PRIVATE)) {
 		reginfo->mtx_alloc = MUTEX_INVALID;
-		/* Discard the flush mutex. */
+		/* Discard the region and flush mutexes. */
+		if ((t_ret =
+		    __mutex_free(env, &lp->mtx_region)) != 0 && ret == 0)
+			ret = t_ret;
 		if ((t_ret =
 		    __mutex_free(env, &lp->mtx_flush)) != 0 && ret == 0)
 			ret = t_ret;
@@ -1047,7 +1057,7 @@ __log_region_mutex_count(env)
 	 * on the group commit list.  We can't know how many that will be,
 	 * but it should be bounded by the maximum active transactions.
 	 */
-	return (env->dbenv->tx_init + 5);
+	return (env->dbenv->tx_init + 6);
 }
 
 /*
@@ -1467,8 +1477,11 @@ __log_inmem_newfile(dblp, file)
 
 	filestart = SH_TAILQ_FIRST(&lp->free_logfiles, __db_filestart);
 	if (filestart == NULL) {
-		if ((ret = __env_alloc(&dblp->reginfo,
-		    sizeof(struct __db_filestart), &filestart)) != 0)
+		LOG_ALLOC_LOCK(dblp->env);
+		ret = __env_alloc(&dblp->reginfo,
+		    sizeof(struct __db_filestart), &filestart);
+		LOG_ALLOC_UNLOCK(dblp->env);
+		if (ret != 0)
 			return (ret);
 		memset(filestart, 0, sizeof(*filestart));
 	} else

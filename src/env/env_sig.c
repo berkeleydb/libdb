@@ -56,6 +56,9 @@ __env_struct_sig()
 	i = 0;
 #define	__ADD(s)	(t[i++] = sizeof(struct s))
 
+	/* Rules for sharing the regions that no structure's size shows. */
+	t[i++] = DB_REGION_PROTOCOL;
+
 #ifdef	HAVE_MUTEX_SUPPORT
 	__ADD(__db_mutex_stat);
 #endif

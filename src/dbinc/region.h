@@ -119,6 +119,14 @@ extern "C" {
 #endif
 
 #define	DB_REGION_PREFIX	"__db"		/* DB file name prefix. */
+/*
+ * Part of the environment's signature.  Increase it when processes built before
+ * and after a change must not share an environment, but no structure's size
+ * shows it, such as when a different mutex comes to protect some of a region.
+ *	1	The log region has a mutex of its own.
+ */
+#define	DB_REGION_PROTOCOL	1
+
 #define	DB_REGION_FMT		"__db.%03d"	/* Region file name format. */
 #define	DB_REGION_ENV		"__db.001"	/* Primary environment name. */
 #define	DB_KEYS_FILE		"__db_keys"	/* Wrapped data key. */

@@ -749,11 +749,10 @@ __db_dl(env, msg, value)
  * __env_regenv_tag --
  *	RFC 0015 S7: the db_stat tag for a subsystem's "region locks" line.
  *
- *	LOCK_REGION_LOCK, TXN_SYSTEM_LOCK and LOG_SYSTEM_LOCK are ONE physical
- *	mutex, renv->mtx_regenv (lock_region.c, txn_region.c and log.c each
- *	copy it into their mtx_region), which is also the primary-region
- *	allocator latch.  So `db_stat -c`, `-t` and `-l` print the same counter
- *	under three names, and G13 and P12 each misattributed it once.  Say so
+ *	LOCK_REGION_LOCK and TXN_SYSTEM_LOCK are ONE physical mutex,
+ *	renv->mtx_regenv (lock_region.c and txn_region.c each copy it into their
+ *	mtx_region), which is also the primary-region allocator latch.  So
+ *	`db_stat -c` and `-t` print the same counter under two names.  Say so
  *	on the line itself, naming the subsystems that share it AT RUNTIME, by
  *	mutex id: when a subsystem gets its own latch (RFC 0015 M1) it drops out
  *	of the list, and a latch nobody else shares is not tagged at all.

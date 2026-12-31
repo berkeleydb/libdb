@@ -415,12 +415,11 @@ __txn_getactive(env, lsnp)
 	region = mgr->reginfo.primary;
 
 	/*
-	 * begin_lsn is written inside __log_put under LOG_SYSTEM_LOCK
-	 * (DB_SET_TXN_LSNP; the two 32-bit stores at log_put.c:189-190) and read
-	 * here under TXN_SYSTEM_LOCK.  TXN_SYSTEM_LOCK and LOG_SYSTEM_LOCK are
-	 * one physical mutex (mtx_regenv), so the read is atomic against the
-	 * write.  The file==0||offset==0 guard below additionally tolerates a
-	 * torn ZERO from a concurrent clear.
+	 * __log_put() sets begin_lsn under LOG_SYSTEM_LOCK, which isn't held
+	 * here, so half of it may still be zero.  Such a transaction doesn't
+	 * matter: the caller read its LSN under LOG_SYSTEM_LOCK before this
+	 * call, so any begin_lsn older than that is already complete, and one
+	 * that is still being set is newer.
 	 */
 	TXN_SYSTEM_LOCK(env);
 	SH_TAILQ_FOREACH(td, &region->active_txn, links, __txn_detail)

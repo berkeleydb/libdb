@@ -142,8 +142,8 @@ __txn_init(env, mgr)
 
 	/*
 	 * mtx_region is aliased to the single env latch (mtx_regenv):
-	 * TXN_SYSTEM_LOCK, LOG_SYSTEM_LOCK and LOCK_SYSTEM_LOCK are one
-	 * physical mutex (RFC 0015 §2).
+	 * TXN_SYSTEM_LOCK and LOCK_SYSTEM_LOCK are one physical mutex.  The log
+	 * has its own.
 	 *
 	 * A metal A/B (test/bench/METAL-AB-2026-10.md) evaluated giving the txn
 	 * region its own mutex (M1, the DB_TXN_LATCH_SPLIT switch) so
@@ -511,6 +511,11 @@ __txn_oldest_reader(env, lsnp)
 	if ((ret = __log_current_lsn_int(env, &old_lsn, NULL, NULL)) != 0)
 		return (ret);
 
+	/*
+	 * read_lsn is set under LOG_SYSTEM_LOCK, which isn't held here.  One
+	 * that is being set is no older than the LSN read above, and every value
+	 * it passes through on the way from the maximum LSN is larger still.
+	 */
 	TXN_SYSTEM_LOCK(env);
 	SH_TAILQ_FOREACH(td, &region->active_txn, links, __txn_detail)
 		if (LOG_COMPARE(&td->read_lsn, &old_lsn) < 0)

@@ -4,8 +4,8 @@
 #  (b) c_locker ("locker allocations that required waiting") must be the SUM
 #      over all 64 locker stripes.  After P12 it read stripe 0 alone
 #      (lock_stat.c:168), a 1/64 sample quoted as the whole.
-#  (a) -c/-t/-l "region locks that required waiting" are ONE mutex,
-#      renv->mtx_regenv; each line must say so.
+#  (a) -c/-t "region locks that required waiting" are ONE mutex,
+#      renv->mtx_regenv; each line must say so.  The log's is its own.
 #
 # Single-threaded and exact: it compares the reported counts with the sum of
 # the stripe mutexes read independently, so no timing or load is involved.

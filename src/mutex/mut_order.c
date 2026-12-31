@@ -474,6 +474,19 @@ __db_lo_check(env, mutex, file, line)
 			return;
 		}
 
+		/*
+		 * Neither the log's region latch nor the environment's has a
+		 * rank, but the log allocates memory while holding its own, so
+		 * the opposite order can deadlock.
+		 */
+		if (nw.alloc_id == MTX_LOG_REGION &&
+		    lo_stack[i].alloc_id == MTX_ENV_REGION) {
+			lo_report(env,
+			    "log region latch acquired under the env region's",
+			    &lo_stack[i], &nw);
+			return;
+		}
+
 		/* Rank inversion: holding an inner latch, taking an outer. */
 		if (nw.rank == DB_LO_RANK_UNRANKED ||
 		    lo_stack[i].rank == DB_LO_RANK_UNRANKED)
