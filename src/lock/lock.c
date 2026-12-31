@@ -362,6 +362,8 @@ __lock_sicleanup(env)
 	if ((ret = __txn_oldest_reader(env, &old_lsn)) != 0)
 		return (ret);
 
+	/* With one partition the region mutex protects the object lists. */
+	LOCK_SYSTEM_LOCK(lt, region);
 	for (i = 0; i < region->object_t_size; i++) {
 		OBJECT_LOCK_NDX(lt, region, i);
 		for (obj = SH_TAILQ_FIRST(&lt->obj_tab[i], __db_lockobj);
@@ -370,11 +372,13 @@ __lock_sicleanup(env)
 			if ((ret =
 			    __lock_siclean_obj(env, obj, &old_lsn)) != 0) {
 				OBJECT_UNLOCK(lt, region, i);
+				LOCK_SYSTEM_UNLOCK(lt, region);
 				return (ret);
 			}
 		}
 		OBJECT_UNLOCK(lt, region, i);
 	}
+	LOCK_SYSTEM_UNLOCK(lt, region);
 
 	/*
 	 * Reclaim committed-reader lockers whose last marker was just removed
