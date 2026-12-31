@@ -218,6 +218,17 @@ struct __log_persist {
 	    (env)->lg_handle->reginfo.primary)->mtx_region)
 
 /*
+ * The log's structures are allocated from the environment region, whose mutex
+ * the allocator requires.  Take it inside the log region mutex, never outside:
+ * a thread that holds the environment's (or the transaction region's, which is
+ * the same one) must not wait for the log's.
+ */
+#define	LOG_ALLOC_LOCK(env)						\
+	MUTEX_LOCK(env, ((REGENV *)(env)->reginfo->primary)->mtx_regenv)
+#define	LOG_ALLOC_UNLOCK(env)						\
+	MUTEX_UNLOCK(env, ((REGENV *)(env)->reginfo->primary)->mtx_regenv)
+
+/*
  * LOG --
  *	Shared log region.  One of these is allocated in shared memory,
  *	and describes the log.

@@ -475,6 +475,11 @@ executable model (`src/mutex/mut_order.c`, gap **G9**) falsified five things.
 They are recorded here rather than silently fixed above, because each one is a
 trap for the next reader.
 
+**Since the log region got a mutex of its own**, item 1 describes only the lock
+and txn regions. The log's order is log region -> env region, because the log
+allocates while it holds its own mutex. Never take the log region's mutex while
+holding the env region's; `mut_order.c` checks that in a diagnostic build.
+
 1. **The lock, txn and log "regions" are ONE latch, not three.** All three
    alias the env region latch, explicitly and by design:
    `region->mtx_region = renv->mtx_regenv` at `lock_region.c:179`,

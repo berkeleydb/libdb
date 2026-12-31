@@ -111,6 +111,7 @@ __dbreg_setup(dbp, fname, dname, create_txnid)
 
 	/* Allocate an FNAME and, if necessary, a buffer for the name itself. */
 	LOG_SYSTEM_LOCK(env);
+	LOG_ALLOC_LOCK(env);
 	if ((ret = __env_alloc(infop, sizeof(FNAME), &fnp)) != 0)
 		goto err;
 
@@ -139,6 +140,7 @@ __dbreg_setup(dbp, fname, dname, create_txnid)
 		fnp->dname_off = R_OFFSET(infop, p);
 		memcpy(p, dname, len);
 	}
+	LOG_ALLOC_UNLOCK(env);
 	LOG_SYSTEM_UNLOCK(env);
 
 	/*
@@ -176,7 +178,8 @@ __dbreg_setup(dbp, fname, dname, create_txnid)
 
 	return (0);
 
-err:	LOG_SYSTEM_UNLOCK(env);
+err:	LOG_ALLOC_UNLOCK(env);
+	LOG_SYSTEM_UNLOCK(env);
 	if (ret == ENOMEM)
 		__db_errx(env, DB_STR("1501",
     "Logging region out of memory; you may need to increase its size"));
@@ -243,11 +246,13 @@ __dbreg_teardown_int(env, fnp)
 	ret = __mutex_free(env, &fnp->mutex);
 
 	LOG_SYSTEM_LOCK(env);
+	LOG_ALLOC_LOCK(env);
 	if (fnp->fname_off != INVALID_ROFF)
 		__env_alloc_free(infop, R_ADDR(infop, fnp->fname_off));
 	if (fnp->dname_off != INVALID_ROFF)
 		__env_alloc_free(infop, R_ADDR(infop, fnp->dname_off));
 	__env_alloc_free(infop, fnp);
+	LOG_ALLOC_UNLOCK(env);
 	STAT(lp->stat.st_nfileid--);
 	LOG_SYSTEM_UNLOCK(env);
 
@@ -842,9 +847,11 @@ __dbreg_push_id(env, id)
 	if (lp->free_fid_stack == INVALID_ROFF ||
 	    lp->free_fids_alloced <= lp->free_fids + 1) {
 		LOG_SYSTEM_LOCK(env);
+		LOG_ALLOC_LOCK(env);
 		if ((ret = __env_alloc(infop,
 		    (lp->free_fids_alloced + 20) * sizeof(u_int32_t),
 		    &newstack)) != 0) {
+			LOG_ALLOC_UNLOCK(env);
 			LOG_SYSTEM_UNLOCK(env);
 			return (ret);
 		}
@@ -857,6 +864,7 @@ __dbreg_push_id(env, id)
 		}
 		lp->free_fid_stack = R_OFFSET(infop, newstack);
 		lp->free_fids_alloced += 20;
+		LOG_ALLOC_UNLOCK(env);
 		LOG_SYSTEM_UNLOCK(env);
 	}
 
