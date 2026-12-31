@@ -67,7 +67,7 @@ crash, no corrupt page, no sanitizer report, no `ENOMEM`.
 The driver runs a deterministic single-threaded write skew whose only
 remaining evidence at the decisive moment is one committed reader's SIREAD
 marker, interleaved with all three real GC triggers: the `txn_begin` pressure
-sweep (`nsireaders > st_objects / SI_CLEANUP_TRIGGER_DIV`), forced
+sweep (`nsireaders > si_trigger`), forced
 `txn_checkpoint` calls inside the window, and a long-lived concurrent snapshot
 reader holding the oldest-reader frontier back. The assertion is one exact
 bit: the final state `(A,B) == (0,0)` is reachable only if both transactions

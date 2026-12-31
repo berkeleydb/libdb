@@ -16,23 +16,18 @@ extern "C" {
 #define	DB_LOCK_DEFAULT_N	1000	/* Default # of locks in region. */
 
 /*
- * SI_CLEANUP_TRIGGER_DIV --
- *	The committed-reader SIREAD marker sweep (__lock_sicleanup) fires from
- *	txn_begin when live markers (region->nsireaders) exceed
- *	st_objects / SI_CLEANUP_TRIGGER_DIV.  This makes the marker/locker/detail
- *	footprint a bounded sawtooth whose ceiling is that fraction of the
- *	lock-object table, independent of the transaction count -- the mechanism
- *	that keeps a long-lived, no-checkpoint read-only SSI workload from
- *	exhausting the lock region (issue #137).
- *	8 was chosen over 2 empirically: it lowers the steady state ~4x and also
- *	speeds the common path (shorter sireaders lists, smaller sweeps).
+ * SI_SWEEP_INTERVAL --
+ *	How many SIREAD markers may be added after one sweep (__lock_sicleanup)
+ *	before txn_begin runs the next.  Every committed serializable reader
+ *	keeps a marker, a locker and a transaction detail until a sweep, so this
+ *	bounds what a long read-only load holds, whatever its length.
  *
- *	Defined here rather than in txn.c because it is a property of the lock
- *	region, and DB_ENV->lock_stat_print reports the ceiling it implies as the
- *	operator-facing bound on the SIREAD marker population.  One definition,
- *	so the documented bound cannot drift from the trigger that enforces it.
+ *	It counts from what the last sweep had to leave, not from zero: markers
+ *	that must stay, because an older transaction is still open, would
+ *	otherwise make every txn_begin sweep.  It does not grow with the lock
+ *	table, because the region has room for only so many details.
  */
-#define	SI_CLEANUP_TRIGGER_DIV	8
+#define	SI_SWEEP_INTERVAL	100
 
 /*
  * Number of striped shared latches guarding the locker hash table.  A power
@@ -262,6 +257,7 @@ typedef struct __db_lockregion { /* SHARED */
 					   Atomic: inc/dec happen under different
 					   partition mutexes.  Not required to be
 					   exact. */
+	db_atomic_t	si_trigger;	/* SSI: nsireaders for next sweep. */
 	int32_t		nmodes;		/* Number of modes in conflict table. */
 	DB_LOCK_STAT	stat;		/* stats about locking. */
 } DB_LOCKREGION;
@@ -286,6 +282,7 @@ typedef struct __db_lockobj { /* SHARED */
 	SH_DBT	lockobj;		/* Identifies object locked. */
 	SH_TAILQ_ENTRY links;		/* Links for free list or hash list. */
 	SH_TAILQ_ENTRY dd_links;	/* Links for dd list. */
+	SH_TAILQ_ENTRY si_links;	/* Links for the partition's si_objs. */
 	SH_TAILQ_HEAD(__waitl) waiters;	/* List of waiting locks. */
 	SH_TAILQ_HEAD(__holdl) holders;	/* List of held locks. */
 	SH_TAILQ_HEAD(__sil) sireaders;	/* List of SSI snapshot readers. */
@@ -353,6 +350,8 @@ typedef struct __db_lockpart{ /* SHARED */
 	SH_TAILQ_HEAD(__flock) free_locks;
 					/* free obj header */
 	SH_TAILQ_HEAD(__fobj) free_objs;
+					/* objects with SIREAD markers */
+	SH_TAILQ_HEAD(__siobj) si_objs;
         roff_t          lock_mem_off;   /* block memory for locks */
         roff_t          lockobj_mem_off;/* block memory for lockobjs */
 #ifdef HAVE_STATISTICS
@@ -362,6 +361,7 @@ typedef struct __db_lockpart{ /* SHARED */
 
 #define	FREE_LOCKS(lt, part)	((lt)->part_array[part].free_locks)
 #define	FREE_OBJS(lt, part)	((lt)->part_array[part].free_objs)
+#define	SI_OBJS(lt, part)	((lt)->part_array[part].si_objs)
 
 /*
  * DB_LOCKTAB --

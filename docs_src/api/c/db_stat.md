@@ -158,7 +158,7 @@ Deployment health (alarm on these):
 194/4000	Locker slots in use (4% utilized)
 11/4000		Lock object slots in use (0% utilized)
 194/4000	Lock slots in use (4% utilized)
-194/300		SSI committed-reader SIREAD markers live (64% utilized)
+64/100		SSI committed-reader SIREAD markers live (64% utilized)
 
 $ db_stat -h ENV -t | grep -A3 'Deployment health'
 Deployment health (alarm on these):
