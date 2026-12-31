@@ -523,12 +523,16 @@ struct __db_lock { /* SHARED */
  * chain concurrently.  Keying on the bucket makes a stripe the sole owner of
  * every chain it covers.
  *
- * LOCK ORDER.  No path holds two different bucket stripes at once, so the
- * single-stripe paths are trivially ordered.  Where more than one stripe is
- * needed the stripes are taken ASCENDING FROM 0 -- LOCK_LOCKERS takes all of
- * them that way, and LOCK_LOCKERS_REST completes that same prefix-ordered set
- * from a caller already holding stripe 0.  Ascending acquisition is what makes
- * the order total and deadlock-free.
+ * LOCK ORDER.  Where more than one stripe is needed the stripes are taken
+ * ASCENDING.  LOCK_LOCKERS takes all of them that way, LOCK_LOCKERS_REST
+ * completes that same set from a caller already holding stripe 0, and
+ * LOCK_LOCKER_PAIR takes the lower of its two first.  Ascending acquisition is
+ * what makes the order total and deadlock-free.
+ *
+ * FAMILIES.  A family's child_locker list, and the child_link of every locker
+ * on it, belong to the stripe of the family's master.  A locker's own
+ * master_locker and parent_locker belong to its own stripe.  So joining or
+ * leaving a family needs LOCK_LOCKER_PAIR on the member and the master.
  *
  * BEFORE P12 this comment said "stripe 0 is always acquired FIRST and released
  * LAST" and the create/free paths really did take it that way, because stripe 0
@@ -637,6 +641,37 @@ struct __db_lock { /* SHARED */
 	else {								\
 		UNLOCK_LOCKER_BUCKET(env, region, id);			\
 		MUTEX_UNLOCK(env, (region)->mtx_locker_stripe[0]);	\
+	}								\
+} while (0)
+
+/*
+ * The stripes of two lockers, exclusive: a family member and its master.  They
+ * may be the same stripe.  With the P12 sharding off, stripe 0 guards state
+ * for every locker, so take the whole table.
+ */
+#define	LOCK_LOCKER_PAIR(env, region, id1, id2) do {			\
+	u_int32_t __s1 = LOCK_LOCKER_ID_STRIPE(region, id1);		\
+	u_int32_t __s2 = LOCK_LOCKER_ID_STRIPE(region, id2);		\
+	if (!(region)->locker_shard)					\
+		LOCK_LOCKERS(env, region);				\
+	else {								\
+		MUTEX_LOCK(env, (region)->mtx_locker_stripe[		\
+		    __s1 < __s2 ? __s1 : __s2]);			\
+		if (__s1 != __s2)					\
+			MUTEX_LOCK(env, (region)->mtx_locker_stripe[	\
+			    __s1 < __s2 ? __s2 : __s1]);		\
+	}								\
+} while (0)
+#define	UNLOCK_LOCKER_PAIR(env, region, id1, id2) do {			\
+	u_int32_t __s1 = LOCK_LOCKER_ID_STRIPE(region, id1);		\
+	u_int32_t __s2 = LOCK_LOCKER_ID_STRIPE(region, id2);		\
+	if (!(region)->locker_shard)					\
+		UNLOCK_LOCKERS(env, region);				\
+	else {								\
+		MUTEX_UNLOCK(env, (region)->mtx_locker_stripe[__s1]);	\
+		if (__s1 != __s2)					\
+			MUTEX_UNLOCK(env,				\
+			    (region)->mtx_locker_stripe[__s2]);		\
 	}								\
 } while (0)
 

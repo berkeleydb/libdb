@@ -13,8 +13,15 @@
 #include "dbinc/log.h"
 #include "dbinc/txn.h"
 
+static int __lock_free_family
+    __P((DB_LOCKTAB *, DB_LOCKREGION *, DB_LOCKER *, int));
 static int __lock_freelocker_int
     __P((DB_LOCKTAB *, DB_LOCKREGION *, DB_LOCKER *, int));
+
+/* TRUE if a locker has a family master or is one. */
+#define	LOCKER_IN_FAMILY(lk)						\
+	((lk)->master_locker != INVALID_ROFF ||				\
+	    !SH_LIST_EMPTY(&(lk)->child_locker))
 
 /*
  * __lock_locker_mutex_reuse --
@@ -222,7 +229,7 @@ __lock_id_free_pp(dbenv, id)
 	DB_LOCKTAB *lt;
 	DB_THREAD_INFO *ip;
 	ENV *env;
-	int handle_check, ret, t_ret;
+	int family, handle_check, ret, t_ret;
 
 	env = dbenv->env;
 
@@ -241,18 +248,28 @@ __lock_id_free_pp(dbenv, id)
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
 
-	LOCK_LOCKERS(env, region);
+	/*
+	 * Look the locker up and free it under one hold of its stripe, so that
+	 * freeing an id twice is reported and not acted on.  Nothing an
+	 * application can name with lock_id() is in a transaction's family, but
+	 * the id is its to choose, so leave those to __lock_freelocker().
+	 */
+	LOCK_LOCKER_WRITE(env, region, id);
+	family = 0;
 	if ((ret =
 	     __lock_getlocker_int(env->lk_handle, id, 0, &sh_locker)) == 0) {
-		if (sh_locker != NULL)
-			ret = __lock_freelocker_int(lt, region, sh_locker, 1);
-		else {
+		if (sh_locker == NULL) {
 			__db_errx(env, DB_STR_A("2045",
 			    "Unknown locker id: %lx", "%lx"), (u_long)id);
 			ret = EINVAL;
-		}
+		} else if (LOCKER_IN_FAMILY(sh_locker))
+			family = 1;
+		else
+			ret = __lock_freelocker_int(lt, region, sh_locker, 1);
 	}
-	UNLOCK_LOCKERS(env, region);
+	UNLOCK_LOCKER_WRITE(env, region, id);
+	if (family)
+		ret = __lock_freelocker(lt, sh_locker);
 
 	if (handle_check && (t_ret = __env_db_rep_exit(env)) != 0 && ret == 0)
 		ret = t_ret;
@@ -272,26 +289,13 @@ __lock_id_free(env, sh_locker)
 	ENV *env;
 	DB_LOCKER *sh_locker;
 {
-	DB_LOCKREGION *region;
-	DB_LOCKTAB *lt;
-	int ret;
-
-	lt = env->lk_handle;
-	region = lt->reginfo.primary;
-	ret = 0;
-
 	if (sh_locker->nlocks != 0) {
 		__db_errx(env, DB_STR("2046",
 		    "Locker still has locks"));
-		ret = EINVAL;
-		goto err;
+		return (EINVAL);
 	}
 
-	LOCK_LOCKERS(env, region);
-	ret = __lock_freelocker_int(lt, region, sh_locker, 1);
-	UNLOCK_LOCKERS(env, region);
-
-err:	return (ret);
+	return (__lock_freelocker(env->lk_handle, sh_locker));
 }
 
 /*
@@ -703,40 +707,38 @@ __lock_addfamilylocker(env, pid, id, is_family)
 	ENV *env;
 	u_int32_t pid, id, is_family;
 {
-	DB_LOCKER *lockerp, *mlockerp;
+	DB_LOCKER *lockerp, *mlockerp, *plockerp;
 	DB_LOCKREGION *region;
 	DB_LOCKTAB *lt;
 	int ret;
 
-	COMPQUIET(region, NULL);
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
-	LOCK_LOCKERS(env, region);
-
-	/* get/create the  parent locker info */
-	if ((ret = __lock_getlocker_int(lt, pid, 1, &mlockerp)) != 0)
-		goto err;
 
 	/*
-	 * We assume that only one thread can manipulate
-	 * a single transaction family.
-	 * Therefore the master locker cannot go away while
-	 * we manipulate it, nor can another child in the
-	 * family be created at the same time.
+	 * Get the parent and the child, creating either one if it doesn't
+	 * exist.  Both usually do, and asking only for an existing locker never
+	 * takes the whole table.
+	 *
+	 * We assume that only one thread can manipulate a single transaction
+	 * family.  Therefore neither locker, nor the family's master, can go
+	 * away between here and the latches below.
 	 */
-	if ((ret = __lock_getlocker_int(lt, id, 1, &lockerp)) != 0)
-		goto err;
+	if ((ret = __lock_getlocker(lt, pid, 0, &plockerp)) != 0 ||
+	    (plockerp == NULL &&
+	    (ret = __lock_getlocker(lt, pid, 1, &plockerp)) != 0) ||
+	    (ret = __lock_getlocker(lt, id, 0, &lockerp)) != 0 ||
+	    (lockerp == NULL &&
+	    (ret = __lock_getlocker(lt, id, 1, &lockerp)) != 0))
+		return (ret);
 
-	/* Point to our parent. */
-	lockerp->parent_locker = R_OFFSET(&lt->reginfo, mlockerp);
+	/* The parent is the family master unless it has one itself. */
+	mlockerp = plockerp->master_locker == INVALID_ROFF ?
+	    plockerp : R_ADDR(&lt->reginfo, plockerp->master_locker);
 
-	/* See if this locker is the family master. */
-	if (mlockerp->master_locker == INVALID_ROFF)
-		lockerp->master_locker = R_OFFSET(&lt->reginfo, mlockerp);
-	else {
-		lockerp->master_locker = mlockerp->master_locker;
-		mlockerp = R_ADDR(&lt->reginfo, mlockerp->master_locker);
-	}
+	LOCK_LOCKER_PAIR(env, region, id, mlockerp->id);
+	lockerp->parent_locker = R_OFFSET(&lt->reginfo, plockerp);
+	lockerp->master_locker = R_OFFSET(&lt->reginfo, mlockerp);
 
 	/*
 	 * Set the family locker flag, so it is possible to distinguish
@@ -753,16 +755,17 @@ __lock_addfamilylocker(env, pid, id, is_family)
 	 */
 	SH_LIST_INSERT_HEAD(
 	    &mlockerp->child_locker, lockerp, child_link, __db_locker);
+	UNLOCK_LOCKER_PAIR(env, region, id, mlockerp->id);
 
-err:	UNLOCK_LOCKERS(env, region);
-
-	return (ret);
+	return (0);
 }
 
 /*
  * __lock_freelocker_int
  *      Common code for deleting a locker; must be called with the
- *	locker bucket locked.
+ *	locker bucket locked.  If the locker has a family master, the master's
+ *	bucket must be locked too, and if it is a master that still has members,
+ *	so must every bucket.
  */
 static int
 __lock_freelocker_int(lt, region, sh_locker, reallyfree)
@@ -771,6 +774,7 @@ __lock_freelocker_int(lt, region, sh_locker, reallyfree)
 	DB_LOCKER *sh_locker;
 	int reallyfree;
 {
+	DB_LOCKER *child;
 	DB_LOCKERSTRIPE *ls;
 	ENV *env;
 	u_int32_t indx;
@@ -809,6 +813,19 @@ __lock_freelocker_int(lt, region, sh_locker, reallyfree)
 	}
 
 	if (reallyfree) {
+		/*
+		 * Release any members that outlive the family's master, such
+		 * as a database handle opened in a DB_TXN_FAMILY transaction.
+		 * This locker is about to be reused, so they can't keep links
+		 * into it.
+		 */
+		while ((child = SH_LIST_FIRST(
+		    &sh_locker->child_locker, __db_locker)) != NULL) {
+			SH_LIST_REMOVE(child, child_link, __db_locker);
+			child->master_locker = INVALID_ROFF;
+			child->parent_locker = INVALID_ROFF;
+		}
+
 		LOCKER_HASH(lt, region, sh_locker->id, indx);
 		/*
 		 * The stripe is derived from the BUCKET, exactly as in
@@ -999,30 +1016,15 @@ __lock_freelocker(lt, sh_locker)
 	 * this locker's own bucket chain plus its STRIPE's free list, ulinks
 	 * list and counter -- and since P12 made those three per-stripe, that
 	 * is all one latch: the stripe that owns the bucket.  EXCEPT for a
-	 * locker in a transaction family, where it also unlinks from the
-	 * master's child_locker list, and the master may live in some other
-	 * bucket.  Escalate in that case.
+	 * locker in a transaction family.
 	 *
-	 * Reading master_locker/child_locker to make that decision WITHOUT a
-	 * latch is safe: both are written only by __lock_addfamilylocker and
-	 * __lock_freelocker_int, and both of those hold LOCK_LOCKERS -- i.e.
-	 * every stripe, including this locker's.  So after taking this
-	 * locker's stripe below, no concurrent writer of those fields can be
-	 * running; the all-stripes arm re-reads nothing because it is a
-	 * superset of the latch it would need.  A stale read can therefore
-	 * only send us to the wider arm, never the narrower one... with one
-	 * exception worth naming: a stale read could send a family locker to
-	 * the narrow arm if the family link were added concurrently.  It
-	 * cannot be: the comment on __lock_addfamilylocker records that only
-	 * one thread manipulates a transaction family, and that thread is this
-	 * one.
+	 * Reading master_locker and child_locker without a latch is safe,
+	 * because only the thread that runs a transaction family changes them,
+	 * and that thread is this one.
 	 */
-	if (sh_locker->master_locker != INVALID_ROFF ||
-	    !SH_LIST_EMPTY(&sh_locker->child_locker)) {
-		LOCK_LOCKERS(env, region);
-		ret = __lock_freelocker_int(lt, region, sh_locker, 1);
-		UNLOCK_LOCKERS(env, region);
-	} else {
+	if (LOCKER_IN_FAMILY(sh_locker))
+		ret = __lock_free_family(lt, region, sh_locker, 1);
+	else {
 		LOCK_LOCKER_WRITE(env, region, sh_locker->id);
 		ret = __lock_freelocker_int(lt, region, sh_locker, 1);
 		UNLOCK_LOCKER_WRITE(env, region, sh_locker->id);
@@ -1031,6 +1033,53 @@ __lock_freelocker(lt, sh_locker)
 	return (ret);
 }
 
+/*
+ * __lock_free_family --
+ *	__lock_freelocker_int() for a locker in a transaction family, with the
+ *	latches that takes.
+ */
+static int
+__lock_free_family(lt, region, sh_locker, reallyfree)
+	DB_LOCKTAB *lt;
+	DB_LOCKREGION *region;
+	DB_LOCKER *sh_locker;
+	int reallyfree;
+{
+	DB_LOCKER *mlockerp;
+	ENV *env;
+	roff_t master;
+	u_int32_t id, mid;
+	int ret;
+
+	env = lt->env;
+
+	/*
+	 * The members of a family can be on any stripe, so take the whole table
+	 * to free a master that still has some.  That isn't the common case: a
+	 * transaction's children end before it does.
+	 */
+retry:	master = sh_locker->master_locker;
+	if (master == INVALID_ROFF ||
+	    !SH_LIST_EMPTY(&sh_locker->child_locker)) {
+		LOCK_LOCKERS(env, region);
+		ret = __lock_freelocker_int(lt, region, sh_locker, reallyfree);
+		UNLOCK_LOCKERS(env, region);
+		return (ret);
+	}
+
+	mlockerp = R_ADDR(&lt->reginfo, master);
+	id = sh_locker->id;
+	mid = mlockerp->id;
+	LOCK_LOCKER_PAIR(env, region, id, mid);
+	/* The family can end first if a handle is closed by another thread. */
+	if (sh_locker->master_locker != master || mlockerp->id != mid) {
+		UNLOCK_LOCKER_PAIR(env, region, id, mid);
+		goto retry;
+	}
+	ret = __lock_freelocker_int(lt, region, sh_locker, reallyfree);
+	UNLOCK_LOCKER_PAIR(env, region, id, mid);
+	return (ret);
+}
 
 /*
  * __lock_familyremove
@@ -1045,16 +1094,5 @@ __lock_familyremove(lt, sh_locker)
 	DB_LOCKTAB *lt;
 	DB_LOCKER *sh_locker;
 {
-	DB_LOCKREGION *region;
-	ENV *env;
-	int ret;
-
-	region = lt->reginfo.primary;
-	env = lt->env;
-
-	LOCK_LOCKERS(env, region);
-	ret = __lock_freelocker_int(lt, region, sh_locker, 0);
-	UNLOCK_LOCKERS(env, region);
-
-	return (ret);
+	return (__lock_free_family(lt, lt->reginfo.primary, sh_locker, 0));
 }

@@ -568,6 +568,7 @@ db	run_mf_discard_order
 # every real cycle is still resolved and no bystander is chosen as a victim,
 # with lockers created and freed on every stripe during each walk.
 db	run_dd_stripes
+db	run_lock_family_stripes
 # Tuxedo-free XA harness: a minimal test TM drives db_xa_switch (src/xa/*.c)
 # through the full state machine (2PC/rollback/one-phase, two RMs in one global
 # txn, suspend/resume+JOIN, every protocol/arg error code) and multi-process
