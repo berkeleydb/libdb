@@ -173,7 +173,8 @@ loop:	/* Attempt to acquire the resource for N spins. */
 			 * so there are no other looks to space out, and backing
 			 * off would only delay noticing that it was granted.
 			 */
-			if (backoff < MUTEX_BACKOFF_MAX &&
+			if (backoff < (mutexp->alloc_id == MTX_LOCK_REGION ?
+			    MUTEX_BACKOFF_LOCK_MAX : MUTEX_BACKOFF_MAX) &&
 			    !F_ISSET(mutexp, DB_MUTEX_LOGICAL_LOCK))
 				backoff <<= 1;
 			continue;
