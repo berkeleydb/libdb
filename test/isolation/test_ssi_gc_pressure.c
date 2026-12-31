@@ -67,7 +67,7 @@
  *	  (a) THE txn_begin PRESSURE SWEEP.  Each iteration runs batches of short
  *	      read-only SERIALIZABLE transactions over a wide filler keyspace.
  *	      Every one leaves a committed-reader marker behind, so the live
- *	      marker count crosses st_objects / SI_CLEANUP_TRIGGER_DIV and the
+ *	      marker count passes the trigger (SI_SWEEP_INTERVAL) and the
  *	      sweep fires -- repeatedly, and inside the window between step 4 and
  *	      step 6.  The run prints the threshold and the observed high-water
  *	      mark and FAILS if the mark never reached it, so the test cannot
@@ -251,10 +251,8 @@ env_open(void)
 	if ((rc = iso_set_partitions(env)) != 0)
 		die("set_lk_partitions", rc);
 	/*
-	 * Small lock-object table (GC pressure (a) above): the txn_begin sweep
-	 * fires at st_objects / SI_CLEANUP_TRIGGER_DIV live markers, so a small
-	 * table means a modest filler batch crosses the threshold repeatedly
-	 * inside the decisive window.  The table still grows on demand
+	 * Small lock-object table, so that objects are freed and reused inside
+	 * the decisive window.  The table still grows on demand
 	 * (__lock_allocobj), so this cannot starve the run.
 	 */
 	if ((rc = env->set_memory_init(env, DB_MEM_LOCKOBJECT, nobjects)) != 0)
@@ -295,8 +293,8 @@ env_close(void)
  *	GC pressure (a): n short read-only SERIALIZABLE transactions, each
  *	touching a different filler key.  Every one of them leaves a
  *	committed-reader SIREAD marker behind, so the live-marker count keeps
- *	crossing the txn_begin pressure threshold (st_objects /
- *	SI_CLEANUP_TRIGGER_DIV) and the sweep keeps running.
+ *	crossing the txn_begin pressure threshold (SI_SWEEP_INTERVAL)
+ *	and the sweep keeps running.
  */
 static void
 filler_reads(int n, unsigned int *cursor)

@@ -115,11 +115,12 @@ oscillates within a band is the expected shape.
 
 <span class="term">Live SSI SIREAD markers</span>
 `db_stat -c`: **`SSI committed-reader SIREAD markers live`**. Reported against
-its sweep threshold rather than a configured maximum, because that threshold —
-a fraction of the allocated lock objects — *is* its bound. This is a
-deliberately approximate count maintained as a garbage-collection hint, so read
-it as a trend, not an exact population. Programmatically, track `st_nlockers`
-and `st_nsnapshot`, which move with it and are exact.
+the count at which the next sweep runs, which is what the last sweep had to
+leave plus at most 100. The percentage therefore climbs to 100 and drops back
+all the time, and says little by itself. Watch the first number: it stays low
+unless an older transaction is still open. This is a deliberately approximate
+count, so read it as a trend, not an exact population. Programmatically, track
+`st_nlockers` and `st_nsnapshot`, which move with it and are exact.
 
 ### Recommended alarms and remedies
 
@@ -132,7 +133,7 @@ instantaneous reading near a peak is normal.
 | Warning | any utilization &gt; 0.8 sustained over several intervals | Headroom is nearly gone; the next burst may fail | Raise the corresponding maximum. If it is lockers or mutexes, first check for a long-lived snapshot transaction (below) |
 | Critical | any utilization &gt; 0.95, or trending up across intervals | Exhaustion is imminent; `ENOMEM` is close | Raise the maximum now; plan a restart if the region cannot be grown in place |
 | Critical | `st_nsnapshot` rises monotonically across three or more checkpoints | Retained details are not being reclaimed: almost always one long-lived snapshot or SSI transaction holding back the oldest-reader frontier | Find and end the long-lived transaction (see below). Checkpoint more often as mitigation, not as a fix |
-| Warning | SIREAD markers sustained near or above 100% of the sweep threshold | The marker sweep is not keeping up with the SSI read rate | Increase the lock-object allocation (which raises the sweep threshold proportionally), or reduce the rate of serializable read-only transactions |
+| Warning | The number of live SIREAD markers rises across several intervals | The sweep runs but may not free them: an older transaction is still open | Find and end the long-lived transaction (see below) |
 | Warning | `st_maxnlockers` / `st_maxnsnapshot` (high-water marks) approach the configured maxima even while current values look fine | A past burst nearly exhausted the region | Size for the burst, not the average |
 
 **Finding the long-lived transaction.** This is the single most common root

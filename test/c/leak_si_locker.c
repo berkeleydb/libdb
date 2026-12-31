@@ -25,10 +25,10 @@
  *   freeing the locker (and its logical mutex and TXN_DETAIL) until the last
  *   marker is garbage-collected.  Reclamation is __lock_sicleanup, which for
  *   a write-free, checkpoint-free workload runs only from a pressure trigger
- *   at txn_begin: when live markers exceed st_objects / 8.  So the marker /
+ *   at txn_begin: SI_SWEEP_INTERVAL markers after the last.  So the marker /
  *   locker / detail population climbs ~1 per transaction, then the sweep
  *   reclaims everything obsolete and it drops -- a sawtooth whose CEILING is
- *   st_objects / 8, reached and re-reached forever, independent of how many
+ *   that interval, reached and re-reached forever, independent of how many
  *   transactions run.  This is correct, bounded behavior, not a leak.
  *
  * A *true* per-transaction leak (a committed reader whose locker is never
@@ -61,15 +61,14 @@
 #define	SAMPLE_EVERY	100
 
 /*
- * Ceiling.  The sweep fires when live SIREAD markers pass st_objects / 8, so
- * the sawtooth peaks at ~st_objects / 8 plus the small in-flight working set.
- * We allow 4x that as the hard bound: comfortably above the true ceiling, but
- * far below the per-txn leak signature (which grows past st_objects / 2 toward
- * region exhaustion / ENOMEM at a few thousand transactions in the default
- * region).  Both this and the window-peak comparison below have teeth: neuter
+ * Ceiling.  The sweep fires SI_SWEEP_INTERVAL markers after the last one, so
+ * the sawtooth peaks at about that plus the small in-flight working set.  We
+ * allow 4x that as the hard bound: comfortably above the true ceiling, but far
+ * below the per-txn leak signature (which grows toward region exhaustion /
+ * ENOMEM at a few thousand transactions in the default region).  Both this and the window-peak comparison below have teeth: neuter
  * __lock_sireap_lockers and this test fails.
  */
-#define	SAWTOOTH_DIVISOR	8u	/* mirrors SI_CLEANUP_TRIGGER_DIV in txn.c */
+#define	SAWTOOTH_PEAK		100u	/* mirrors SI_SWEEP_INTERVAL */
 #define	CEILING_SLACK		4u	/* headroom over the true ceiling */
 
 static DB_ENV *env;
@@ -140,12 +139,8 @@ main(int argc, char *argv[])
 	env->set_errfile(env, stderr);
 	env->set_errpfx(env, "leak_si_locker");
 	/*
-	 * Pin the lock partitions.  The default is 10 x ncpu, and st_objects,
-	 * which sets the SIREAD sweep trigger (txn.c, SI_CLEANUP_TRIGGER_DIV),
-	 * is at least 5 x partitions.  On a 32-CPU host that is 1600 objects:
-	 * the sawtooth is so tall that ATTEMPTS / 3 does not reach its ceiling in the
-	 * first window, the late window does, and a bounded run looked like a
-	 * leak (#274).  40 partitions is what a 4-CPU CI runner gets.
+	 * Pin the lock partitions, so that the lock region is the same on every
+	 * host.  40 partitions is what a 4-CPU CI runner gets.
 	 */
 	if ((ret = env->set_lk_partitions(env, 40)) != 0)
 		fail("DB_ENV->set_lk_partitions", ret);
@@ -177,14 +172,12 @@ main(int argc, char *argv[])
 	early_lk = early_mtx = late_lk = late_mtx = 0;
 
 	/*
-	 * The sawtooth ceiling is ~nobj / SAWTOOTH_DIVISOR; allow CEILING_SLACK
+	 * The sawtooth ceiling is ~SAWTOOTH_PEAK; allow CEILING_SLACK
 	 * times that (plus the mutex baseline) before we call it a leak.  A
 	 * per-txn leak sails past this and eventually ENOMEMs; the bounded
 	 * sawtooth never comes close.
 	 */
-	ceiling = (nobj / SAWTOOTH_DIVISOR) * CEILING_SLACK;
-	if (ceiling < 256)			/* tiny regions: floor the bound */
-		ceiling = 256;
+	ceiling = SAWTOOTH_PEAK * CEILING_SLACK;
 	printf("baseline lockers=%lu mutexes=%lu nobj=%lu ceiling=%lu "
 	    "mode=%s attempts=%d\n", (u_long)base_lk, (u_long)base_mtx,
 	    (u_long)nobj, (u_long)ceiling, mode, ATTEMPTS);
