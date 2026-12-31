@@ -548,6 +548,7 @@ db	run_s7_stat_truth
 db	run_s3_mpool_counters
 db	run_evict_bound
 db	run_s4_mvcc_mtx_reuse
+db	run_si_sweep
 db	run_m5_fname_cache
 db	run_foreign_disassoc_leak
 db	run_foreign_reassoc
