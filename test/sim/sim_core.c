@@ -35,6 +35,7 @@
 #include "sim_clock.h"
 #include "sim_buggify.h"		/* buggify coverage-query API (owned there) */
 
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -565,6 +566,11 @@ struct sim_wb_ent {
 static struct sim_wb_ent g_wb[DB_SIM_WB_FILES];
 static _Atomic int g_wb_on;
 /*
+ * Orders fsync completions against a power cut.  __db_sim_wb_crash() takes it
+ * and never releases it, so no other thread's fsync completes afterwards.
+ */
+static pthread_mutex_t g_wb_power = PTHREAD_MUTEX_INITIALIZER;
+/*
  * When set, a freshly-tracked file's durable frontier is SEEDED from its
  * current on-disk size at first touch (the bytes already on disk when
  * THIS process started are treated as durable).  Correct ONLY for a
@@ -680,9 +686,11 @@ __db_sim_wb_synced(key)
 
 	if (!__db_sim_wb_active())
 		return;
+	(void)pthread_mutex_lock(&g_wb_power);
 	e = wb_slot(key);
 	if (e != NULL)
 		e->durable_end = e->written_end;
+	(void)pthread_mutex_unlock(&g_wb_power);
 }
 
 uint64_t
@@ -719,6 +727,11 @@ __db_sim_io_durable_end(key)
  *	Returns the number of files truncated.  Called by a crash-recovery
  *	test in-process at the crash boundary, before recovery.
  *
+ *	The power stays off: the caller must _exit() without another fsync.
+ *	Other threads run on until then, and one whose fsync completed after
+ *	the truncation would acknowledge a commit that is already gone, which
+ *	looks like a lost commit.  So their fsyncs never return.
+ *
  *	ponytail: truncate() by path (files are closed at crash); an
  *	ftruncate on a live fd if a scenario needs it while the file is open.
  */
@@ -729,6 +742,7 @@ __db_sim_wb_crash()
 
 	if (!__db_sim_wb_active())
 		return (0);
+	(void)pthread_mutex_lock(&g_wb_power);
 	for (k = 0; k < DB_SIM_WB_FILES; k++) {
 		if (!g_wb[k].used || g_wb[k].name[0] == '\0')
 			continue;
