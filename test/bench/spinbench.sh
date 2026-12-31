@@ -16,7 +16,6 @@
 #                                           change, attach-safe)
 #   spin200   DB_CONFIG mutex_set_tas_spins 200   (default is 50 x ncpu)
 #   spin800   DB_CONFIG mutex_set_tas_spins 800
-#   s5        DB_TXN_FREELIST=1             TXN_DETAIL region free list (RFC 0015 S5)
 # plus any arms named in EXTRA_ARMS as  name=ENV1=v,ENV2=v  (comma-separated
 # env assignments), e.g.:
 #   EXTRA_ARMS="spin400=DB_CONFIG is not an env var; use ARMS for DB_CONFIG arms"
@@ -24,7 +23,7 @@
 # NOTE: the DB_MUTEX_BACKOFF (bounded exponential backoff) and
 # DB_TXN_LATCH_SPLIT (M1) arms were removed with those switches -- the backoff
 # never beat base on any measured hardware and M1 was -31% and SIGSEGV'd
-# (test/bench/METAL-AB-2026-10.md).  The telling arms are now {base, s5}.
+# (test/bench/METAL-AB-2026-10.md).
 #
 # Choose with ARMS="base align64 ..." (default: all of the above).
 #
@@ -54,7 +53,7 @@ DATA=${DATA:-/nvme/sbdata}
 SCALE=${SCALE:-96}; PAD=${PAD:-256}; CACHE=${CACHE:-4294967296}
 SECS=${SECS:-20}; WARM=${WARM:-8}; REPS=${REPS:-7}
 THREADS=${THREADS:-"1 2 4 8 16 32 64 128"}
-ARMS=${ARMS:-"base align64 spin200 spin800 s5"}
+ARMS=${ARMS:-"base align64 spin200 spin800"}
 EXTRA_ARMS=${EXTRA_ARMS:-}
 OUT=${OUT:-/nvme/spinbench.tsv}
 RAW=${RAW:-/nvme/spinbench.raw}
@@ -75,7 +74,6 @@ for a in $EXTRA_ARMS; do ARMS="$ARMS ${a%%=*}"; done
 arm_env() {
 	case $1 in
 	base|align64|spin200|spin800) echo "SB_ARM=$1" ;;
-	s5)	echo "DB_TXN_FREELIST=1" ;;
 	*)	for a in $EXTRA_ARMS; do
 			[ "${a%%=*}" = "$1" ] && { echo "${a#*=}" | tr ',' ' '; return; }
 		done

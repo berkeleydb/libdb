@@ -162,8 +162,14 @@ __txn_init(env, mgr)
 	    ((REGENV *)env->reginfo->primary)->mtx_regenv;
 	mgr->reginfo.mtx_alloc = ((REGENV *)env->reginfo->primary)->mtx_regenv;
 
-	/* S5: recycle TXN_DETAILs through a region free list, off __env_alloc. */
-	if (getenv("DB_TXN_FREELIST") != NULL)
+	/*
+	 * Recycle transaction details through a free list in a shared region.
+	 * Returning them to the region allocator leaves thousands of holes
+	 * after a purge of old page versions, and every later begin and commit
+	 * would search them while holding the environment's region mutex.  A
+	 * private environment's allocator is malloc, which has no such list.
+	 */
+	if (!F_ISSET(env, ENV_PRIVATE))
 		F_SET(region, TXN_REGION_FREELIST);
 
 	region->maxtxns = dbenv->tx_max;
@@ -596,11 +602,67 @@ __txn_reap_si_details(env)
 		    __txn_mvcc_mtx_free(env, region, &td->mvcc_mtx)) != 0 &&
 		    ret == 0)
 			ret = t_ret;
-		__env_alloc_free(&mgr->reginfo, td);
+		__txn_detail_free(env, td);
 	}
 	TXN_SYSTEM_UNLOCK(env);
 
 	return (ret);
+}
+
+/*
+ * __txn_detail_free --
+ *	Release a transaction detail that is on no list and that nothing
+ *	references, to the region's free list if it has one and otherwise to
+ *	the region allocator.  The caller holds TXN_SYSTEM_LOCK.
+ *
+ * PUBLIC: void __txn_detail_free __P((ENV *, TXN_DETAIL *));
+ */
+void
+__txn_detail_free(env, td)
+	ENV *env;
+	TXN_DETAIL *td;
+{
+	DB_TXNMGR *mgr;
+	DB_TXNREGION *region;
+
+	mgr = env->tx_handle;
+	region = mgr->reginfo.primary;
+
+	if (F_ISSET(region, TXN_REGION_FREELIST))
+		SH_TAILQ_INSERT_HEAD(
+		    &region->free_txn, td, links, __txn_detail);
+	else
+		__env_alloc_free(&mgr->reginfo, td);
+}
+
+/*
+ * __txn_detail_release --
+ *	Return every recycled transaction detail to the region allocator, which
+ *	calls this when it has nothing left to give.  Returns 1 if there were
+ *	any, otherwise 0.  The caller holds the allocator's mutex, which is also
+ *	TXN_SYSTEM_LOCK.
+ *
+ * PUBLIC: int __txn_detail_release __P((ENV *));
+ */
+int
+__txn_detail_release(env)
+	ENV *env;
+{
+	DB_TXNMGR *mgr;
+	DB_TXNREGION *region;
+	TXN_DETAIL *td;
+	int released;
+
+	if ((mgr = env->tx_handle) == NULL)
+		return (0);
+	region = mgr->reginfo.primary;
+
+	for (released = 0; (td = SH_TAILQ_FIRST(
+	    &region->free_txn, __txn_detail)) != NULL; released = 1) {
+		SH_TAILQ_REMOVE(&region->free_txn, td, links, __txn_detail);
+		__env_alloc_free(&mgr->reginfo, td);
+	}
+	return (released);
 }
 
 /*
@@ -727,7 +789,7 @@ __txn_remove_buffer(env, td, hash_mtx)
 		    txn, nsnapshot, region->stat.st_nsnapshot, td->txnid);
 		/* RFC 0015 S4: retain the mutex in the region cache, not free. */
 		ret = __txn_mvcc_mtx_free(env, region, &td->mvcc_mtx);
-		__env_alloc_free(&mgr->reginfo, td);
+		__txn_detail_free(env, td);
 		TXN_SYSTEM_UNLOCK(env);
 
 		MUTEX_READLOCK(env, hash_mtx);

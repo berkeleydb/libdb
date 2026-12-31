@@ -492,6 +492,7 @@ db	run_lock_priority_nullderef
 db	run_lockvec_atomicity
 db	run_lock_region_layout
 db	run_lock_stripe_exhaustion
+db	run_txn_detail_recycle
 db	run_txn_remevent_leak
 db	run_compact_subdb_remove
 db	run_log_emfile_nopanic

@@ -537,14 +537,10 @@ __txn_begin_int(txn)
 		region->last_txnid = TXN_MINIMUM - 1;
 
 	/*
-	 * Allocate a new transaction detail structure.  S5: when the region
-	 * free list is enabled, pop a recycled detail (same fixed size) rather
-	 * than searching the allocator's size queues under TXN_SYSTEM_LOCK --
-	 * which we already hold.  __txn_end pushes details here.  Every field a
-	 * detail is read through is reset below (begin already assumes
-	 * __env_alloc does not zero -- see the si_ref comment), so a recycled
-	 * detail is no staler than a freshly-allocated one.  The list refills
-	 * from __env_alloc only when empty.
+	 * Allocate a new transaction detail structure, from the region's free
+	 * list if __txn_detail_free() has put one there.  Every field a detail
+	 * is read through is reset below, because __env_alloc() doesn't zero
+	 * memory either, so a recycled detail needs no special handling.
 	 */
 	if (F_ISSET(region, TXN_REGION_FREELIST) &&
 	    (td = SH_TAILQ_FIRST(&region->free_txn, __txn_detail)) != NULL) {
@@ -706,7 +702,7 @@ err:	if (inserted) {
 			 env->tx_handle->reginfo.primary)->n_bulk_txn--;
 	}
 	if (td != NULL)
-		__env_alloc_free(&mgr->reginfo, td);
+		__txn_detail_free(env, td);
 	TXN_SYSTEM_UNLOCK(env);
 	return (ret);
 }
@@ -2057,23 +2053,9 @@ __txn_end(txn, is_commit)
 	}
 
 	if (td != NULL) {
-		if (atomic_read(&td->si_ref) == 0) {
-			/*
-			 * S5: return the detail to the region free list for
-			 * __txn_begin_int to pop, instead of coalescing it back
-			 * into the allocator (__env_alloc_free walks the address
-			 * queue).  Both ends run under TXN_SYSTEM_LOCK, which we
-			 * hold.  Only the common, non-SSI path recycles; the SSI
-			 * parking path below is unchanged.  The name/log_dbs
-			 * sub-allocations were already freed above; only the
-			 * fixed-size detail struct is recycled.
-			 */
-			if (F_ISSET(region, TXN_REGION_FREELIST))
-				SH_TAILQ_INSERT_HEAD(&region->free_txn,
-				    td, links, __txn_detail);
-			else
-				__env_alloc_free(&mgr->reginfo, td);
-		} else {
+		if (atomic_read(&td->si_ref) == 0)
+			__txn_detail_free(env, td);
+		else {
 			/*
 			 * SSI: a committed snapshot-safe reader whose SIREAD
 			 * markers still reference this detail cannot be freed yet
