@@ -65,8 +65,9 @@
  * the sawtooth peaks at about that plus the small in-flight working set.  We
  * allow 4x that as the hard bound: comfortably above the true ceiling, but far
  * below the per-txn leak signature (which grows toward region exhaustion /
- * ENOMEM at a few thousand transactions in the default region).  Both this and the window-peak comparison below have teeth: neuter
- * __lock_sireap_lockers and this test fails.
+ * ENOMEM at a few thousand transactions in the default region).  Both this and
+ * the window-peak comparison below have teeth: neuter __lock_sireap_lockers and
+ * this test fails.
  */
 #define	SAWTOOTH_PEAK		100u	/* mirrors SI_SWEEP_INTERVAL */
 #define	CEILING_SLACK		4u	/* headroom over the true ceiling */
@@ -280,15 +281,14 @@ main(int argc, char *argv[])
 		ret = 1;
 	}
 	/*
-	 * Hard bound: the peak must stay within the sawtooth ceiling (a
-	 * function of the region size).  A per-transaction locker leak grows
-	 * past this toward region exhaustion.
+	 * Hard bound: the peak must stay within the sawtooth ceiling.  A
+	 * per-transaction locker leak grows past this toward region exhaustion.
 	 */
 	if (high_lk > ceiling) {
 		fprintf(stderr, "FAIL: peak lockers %lu exceeded the sawtooth "
-		    "ceiling %lu (nobj/%u x%u) -- committed-reader lockers are "
+		    "ceiling %lu (%u x%u) -- committed-reader lockers are "
 		    "not being reclaimed\n", (u_long)high_lk, (u_long)ceiling,
-		    SAWTOOTH_DIVISOR, CEILING_SLACK);
+		    SAWTOOTH_PEAK, CEILING_SLACK);
 		ret = 1;
 	}
 	if (high_mtx > base_mtx + ceiling) {

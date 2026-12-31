@@ -51,7 +51,12 @@
 
 #define	HOME		"TESTDIR_leak_si_mvcc_mtx"
 #define	ACCOUNTS	512
-#define	CYCLES		700
+/*
+ * The slots in use climb for about 800 cycles before they level off, and the
+ * check compares the peaks of the two halves, so the first half has to be well
+ * past that.
+ */
+#define	CYCLES		3000
 #define	VALUE_BYTES	256
 
 /*
