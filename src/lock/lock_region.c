@@ -339,6 +339,7 @@ __lock_region_init(env, lt)
 			extra_objects--;
 		}
 		SH_TAILQ_INIT(&part[j].free_objs);
+		SH_TAILQ_INIT(&part[j].si_objs);
 
 		if ((ret =
 			__env_alloc(&lt->reginfo,

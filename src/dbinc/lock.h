@@ -286,6 +286,7 @@ typedef struct __db_lockobj { /* SHARED */
 	SH_DBT	lockobj;		/* Identifies object locked. */
 	SH_TAILQ_ENTRY links;		/* Links for free list or hash list. */
 	SH_TAILQ_ENTRY dd_links;	/* Links for dd list. */
+	SH_TAILQ_ENTRY si_links;	/* Links for the partition's si_objs. */
 	SH_TAILQ_HEAD(__waitl) waiters;	/* List of waiting locks. */
 	SH_TAILQ_HEAD(__holdl) holders;	/* List of held locks. */
 	SH_TAILQ_HEAD(__sil) sireaders;	/* List of SSI snapshot readers. */
@@ -353,6 +354,8 @@ typedef struct __db_lockpart{ /* SHARED */
 	SH_TAILQ_HEAD(__flock) free_locks;
 					/* free obj header */
 	SH_TAILQ_HEAD(__fobj) free_objs;
+					/* objects with SIREAD markers */
+	SH_TAILQ_HEAD(__siobj) si_objs;
         roff_t          lock_mem_off;   /* block memory for locks */
         roff_t          lockobj_mem_off;/* block memory for lockobjs */
 #ifdef HAVE_STATISTICS
@@ -362,6 +365,7 @@ typedef struct __db_lockpart{ /* SHARED */
 
 #define	FREE_LOCKS(lt, part)	((lt)->part_array[part].free_locks)
 #define	FREE_OBJS(lt, part)	((lt)->part_array[part].free_objs)
+#define	SI_OBJS(lt, part)	((lt)->part_array[part].si_objs)
 
 /*
  * DB_LOCKTAB --

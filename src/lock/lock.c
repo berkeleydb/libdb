@@ -22,6 +22,8 @@ static int __lock_alloclock __P((DB_LOCKTAB *, u_int32_t));
 static int  __lock_freelock __P((DB_LOCKTAB *,
 		struct __db_lock *, DB_LOCKER *, u_int32_t));
 static int  __lock_freeobj __P((DB_LOCKTAB *, DB_LOCKOBJ *, int *));
+static void __lock_siunlink
+		__P((DB_LOCKTAB *, DB_LOCKOBJ *, struct __db_lock *));
 static int  __lock_getobj
 		__P((DB_LOCKTAB *, const DBT *, u_int32_t, int, DB_LOCKOBJ **));
 static int __lock_get_api __P((ENV *,
@@ -198,6 +200,28 @@ __lock_si_coalescible(env, lp)
 }
 
 /*
+ * __lock_siunlink --
+ *	Take a SIREAD marker off its object's list, and take the object off its
+ *	partition's list of objects with markers if that was the last one.  The
+ *	caller must hold the object's partition mutex.
+ */
+static void
+__lock_siunlink(lt, obj, lp)
+	DB_LOCKTAB *lt;
+	DB_LOCKOBJ *obj;
+	struct __db_lock *lp;
+{
+	DB_LOCKREGION *region;
+
+	region = lt->reginfo.primary;
+
+	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+	if (SH_TAILQ_FIRST(&obj->sireaders, __db_lock) == NULL)
+		SH_TAILQ_REMOVE(&SI_OBJS(lt, LOCK_PART(region, obj->indx)),
+		    obj, si_links, __db_lockobj);
+}
+
+/*
  * __lock_siclean_obj --
  *	Garbage-collect SSI snapshot-read (SIREAD) locks on one object whose
  *	owning transactions have committed and whose snapshots are no longer
@@ -287,7 +311,7 @@ __lock_siclean_obj(env, obj, old_lsnp)
 		} else if (LOG_COMPARE(&LOCK_COMMITLSN(env, lp), old_lsnp) > 0)
 			continue;
 
-reclaim:	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+reclaim:	__lock_siunlink(lt, obj, lp);
 		sh_locker = LOCK_HOLDER(env, lp);
 		if (atomic_read_relaxed(&((DB_LOCKREGION *)lt->reginfo.primary)->nsireaders) > 0)
 			(void)atomic_dec(env,
@@ -336,8 +360,9 @@ reclaim:	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
 
 /*
  * __lock_sicleanup --
- *	Sweep all objects and garbage-collect SIREAD locks that are no longer
- *	needed for serializable-snapshot conflict detection.  The oldest active
+ *	Garbage-collect SIREAD locks that are no longer needed for
+ *	serializable-snapshot conflict detection.  Visits only the objects that
+ *	have markers, so the cost does not depend on the size of the lock table.  The oldest active
  *	read LSN is computed once up front (before any partition mutex is held,
  *	since __txn_oldest_reader takes the txn system lock).
  *
@@ -365,19 +390,19 @@ __lock_sicleanup(env)
 
 	/* With one partition the region mutex protects the object lists. */
 	LOCK_SYSTEM_LOCK(lt, region);
-	for (i = 0; i < region->object_t_size; i++) {
-		OBJECT_LOCK_NDX(lt, region, i);
-		for (obj = SH_TAILQ_FIRST(&lt->obj_tab[i], __db_lockobj);
+	for (i = 0; i < region->part_t_size; i++) {
+		MUTEX_LOCK_PARTITION(lt, region, i);
+		for (obj = SH_TAILQ_FIRST(&SI_OBJS(lt, i), __db_lockobj);
 		    obj != NULL; obj = next_obj) {
-			next_obj = SH_TAILQ_NEXT(obj, links, __db_lockobj);
+			next_obj = SH_TAILQ_NEXT(obj, si_links, __db_lockobj);
 			if ((ret =
 			    __lock_siclean_obj(env, obj, &old_lsn)) != 0) {
-				OBJECT_UNLOCK(lt, region, i);
+				MUTEX_UNLOCK_PARTITION(lt, region, i);
 				LOCK_SYSTEM_UNLOCK(lt, region);
 				return (ret);
 			}
 		}
-		OBJECT_UNLOCK(lt, region, i);
+		MUTEX_UNLOCK_PARTITION(lt, region, i);
 	}
 	LOCK_SYSTEM_UNLOCK(lt, region);
 
@@ -465,7 +490,7 @@ __lock_sicommit(env, sh_locker, is_commit)
 		/* Abort: drop the marker entirely. */
 		ndx = obj->indx;
 		OBJECT_LOCK_NDX(lt, region, ndx);
-		SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+		__lock_siunlink(lt, obj, lp);
 		if (atomic_read_relaxed(&region->nsireaders) > 0)
 			(void)atomic_dec(env, &region->nsireaders);
 		if (sh_locker->td_off != INVALID_ROFF)
@@ -1702,6 +1727,9 @@ upgrade:	lp = R_ADDR(&lt->reginfo, lock->off);
 	case GRANT:
 		newl->status = DB_LSTAT_HELD;
 		if (safe_si && lock_mode == DB_LOCK_SIREAD) {
+			if (SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) == NULL)
+				SH_TAILQ_INSERT_TAIL(
+				    &SI_OBJS(lt, part_id), sh_obj, si_links);
 			SH_TAILQ_INSERT_TAIL(&sh_obj->sireaders, newl, links);
 			/*
 			 * Count the detail reference this marker holds, symmetric
@@ -2263,8 +2291,7 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		 * the lock is actually on.
 		 */
 		if (lockp->mode == DB_LOCK_SIREAD)
-			SH_TAILQ_REMOVE(&sh_obj->sireaders,
-			    lockp, links, __db_lock);
+			__lock_siunlink(lt, sh_obj, lockp);
 		else
 			SH_TAILQ_REMOVE(&sh_obj->holders,
 			    lockp, links, __db_lock);
