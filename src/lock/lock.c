@@ -21,6 +21,7 @@ static int __lock_allocobj __P((DB_LOCKTAB *, u_int32_t));
 static int __lock_alloclock __P((DB_LOCKTAB *, u_int32_t));
 static int  __lock_freelock __P((DB_LOCKTAB *,
 		struct __db_lock *, DB_LOCKER *, u_int32_t));
+static int  __lock_freeobj __P((DB_LOCKTAB *, DB_LOCKOBJ *, int *));
 static int  __lock_getobj
 		__P((DB_LOCKTAB *, const DBT *, u_int32_t, int, DB_LOCKOBJ **));
 static int __lock_get_api __P((ENV *,
@@ -201,8 +202,9 @@ __lock_si_coalescible(env, lp)
  *	Garbage-collect SSI snapshot-read (SIREAD) locks on one object whose
  *	owning transactions have committed and whose snapshots are no longer
  *	visible to any active reader (old_lsnp == oldest active read LSN), plus
- *	the redundant duplicates identified by __lock_si_coalescible.
- *	The caller must hold the object's partition mutex.
+ *	the redundant duplicates identified by __lock_si_coalescible.  Frees the
+ *	object too if that leaves it unused, so the caller must not touch it
+ *	afterwards.  The caller must hold the object's partition mutex.
  */
 static int
 __lock_siclean_obj(env, obj, old_lsnp)
@@ -213,10 +215,9 @@ __lock_siclean_obj(env, obj, old_lsnp)
 	DB_LOCKTAB *lt;
 	DB_LOCKER *sh_locker;
 	struct __db_lock *keep, *lp, *next_lock;
-	int ret;
+	int freed, ret;
 
 	lt = env->lk_handle;
-	ret = 0;
 
 	/*
 	 * Pass 1: elect the survivor among the interchangeable markers (see
@@ -327,10 +328,10 @@ reclaim:	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
 			sh_locker->nlocks--;
 		if ((ret = __lock_freelock(lt, lp, sh_locker,
 		    DB_LOCK_FREE)) != 0)
-			break;
+			return (ret);
 	}
 
-	return (ret);
+	return (__lock_freeobj(lt, obj, &freed));
 }
 
 /*
@@ -423,7 +424,8 @@ __lock_sicommit(env, sh_locker, is_commit)
 	DB_LOCKREGION *region;
 	DB_LOCKOBJ *obj;
 	struct __db_lock *lp, *next_lock;
-	int detached, ret;
+	u_int32_t ndx;
+	int detached, freed, ret;
 
 	if (!LOCKING_ON(env) || sh_locker == NULL)
 		return (0);
@@ -461,15 +463,23 @@ __lock_sicommit(env, sh_locker, is_commit)
 			continue;
 		}
 		/* Abort: drop the marker entirely. */
-		OBJECT_LOCK_NDX(lt, region, obj->indx);
+		ndx = obj->indx;
+		OBJECT_LOCK_NDX(lt, region, ndx);
 		SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
 		if (atomic_read_relaxed(&region->nsireaders) > 0)
 			(void)atomic_dec(env, &region->nsireaders);
 		if (sh_locker->td_off != INVALID_ROFF)
 			(void)atomic_dec(env, &LOCKER_TD(env, sh_locker)->si_ref);
 		sh_locker->nlocks--;
-		ret = __lock_freelock(lt, lp, sh_locker, DB_LOCK_FREE);
-		OBJECT_UNLOCK(lt, region, obj->indx);
+		/*
+		 * Freeing the object cannot need the region mutex, which must
+		 * not be taken under LOCK_LOCKERS: a marker's object is a page
+		 * lock, and its name is stored in the object itself.
+		 */
+		if ((ret = __lock_freelock(lt,
+		    lp, sh_locker, DB_LOCK_FREE)) == 0)
+			ret = __lock_freeobj(lt, obj, &freed);
+		OBJECT_UNLOCK(lt, region, ndx);
 		if (ret != 0)
 			break;
 	}
@@ -2189,7 +2199,6 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 	DB_LOCKOBJ *sh_obj;
 	DB_LOCKREGION *region;
 	ENV *env;
-	u_int32_t part_id;
 	int ret, state_changed;
 
 	COMPQUIET(env, NULL);
@@ -2268,34 +2277,8 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		    sh_obj, &state_changed, flags)) != 0)
 			return (ret);
 
-	/*
-	 * Check if object should be reclaimed.  It must have no holders, no
-	 * waiters, AND no SSI SIREAD markers -- persisted markers live on the
-	 * sireaders list and still reference this object; freeing it out from
-	 * under them corrupts the list and crashes any concurrent walker
-	 * (a WRITE acquirer scanning sireaders, or the marker GC).
-	 */
-	if (SH_TAILQ_FIRST(&sh_obj->holders, __db_lock) == NULL &&
-	    SH_TAILQ_FIRST(&sh_obj->waiters, __db_lock) == NULL &&
-	    SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) == NULL) {
-		part_id = LOCK_PART(region, obj_ndx);
-		SH_TAILQ_REMOVE(
-		    &lt->obj_tab[obj_ndx], sh_obj, links, __db_lockobj);
-		if (sh_obj->lockobj.size > sizeof(sh_obj->objdata)) {
-			if (region->part_t_size != 1)
-				LOCK_REGION_LOCK(env);
-			__env_alloc_free(&lt->reginfo,
-			    SH_DBT_PTR(&sh_obj->lockobj));
-			if (region->part_t_size != 1)
-				LOCK_REGION_UNLOCK(env);
-		}
-		SH_TAILQ_INSERT_HEAD(
-		    &FREE_OBJS(lt, part_id), sh_obj, links, __db_lockobj);
-		sh_obj->generation++;
-		STAT(lt->part_array[part_id].part_stat.st_nobjects--);
-		STAT(lt->obj_stat[obj_ndx].st_nobjects--);
-		state_changed = 1;
-	}
+	if ((ret = __lock_freeobj(lt, sh_obj, &state_changed)) != 0)
+		return (ret);
 
 	/* Free lock. */
 	if (LF_ISSET(DB_LOCK_UNLINK | DB_LOCK_FREE))
@@ -2310,6 +2293,53 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		region->need_dd = 1;
 
 	return (ret);
+}
+
+/*
+ * __lock_freeobj --
+ *	Return a lock object to its partition's free list if nothing refers to
+ *	it: no holders, no waiters, and no SIREAD markers.  Persisted markers
+ *	live on the sireaders list and still reference the object; freeing it
+ *	out from under them corrupts the list and crashes any concurrent walker
+ *	(a WRITE acquirer scanning sireaders, or the marker GC).  Sets *freedp
+ *	if the object was freed.  The caller must hold the object's partition
+ *	mutex.
+ */
+static int
+__lock_freeobj(lt, sh_obj, freedp)
+	DB_LOCKTAB *lt;
+	DB_LOCKOBJ *sh_obj;
+	int *freedp;
+{
+	DB_LOCKREGION *region;
+	ENV *env;
+	u_int32_t ndx, part_id;
+
+	env = lt->env;
+	region = lt->reginfo.primary;
+
+	if (SH_TAILQ_FIRST(&sh_obj->holders, __db_lock) != NULL ||
+	    SH_TAILQ_FIRST(&sh_obj->waiters, __db_lock) != NULL ||
+	    SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) != NULL)
+		return (0);
+
+	ndx = sh_obj->indx;
+	part_id = LOCK_PART(region, ndx);
+	SH_TAILQ_REMOVE(&lt->obj_tab[ndx], sh_obj, links, __db_lockobj);
+	if (sh_obj->lockobj.size > sizeof(sh_obj->objdata)) {
+		if (region->part_t_size != 1)
+			LOCK_REGION_LOCK(env);
+		__env_alloc_free(&lt->reginfo, SH_DBT_PTR(&sh_obj->lockobj));
+		if (region->part_t_size != 1)
+			LOCK_REGION_UNLOCK(env);
+	}
+	SH_TAILQ_INSERT_HEAD(&FREE_OBJS(lt, part_id),
+	    sh_obj, links, __db_lockobj);
+	sh_obj->generation++;
+	STAT(lt->part_array[part_id].part_stat.st_nobjects--);
+	STAT(lt->obj_stat[ndx].st_nobjects--);
+	*freedp = 1;
+	return (0);
 }
 
 /*
