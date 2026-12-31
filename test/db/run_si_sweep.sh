@@ -14,6 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BUILD=${1:-${BUILD:-"$HERE/../../build_unix"}}
 [ -d "$BUILD" ] && BUILD=$(cd "$BUILD" && pwd)
 SRC=$HERE/si_sweep.c
+# For run_with_timeout: macOS has no timeout command.
+. "$HERE/runner_lib.sh"
 
 LIB=""
 LIBRPATH=""
@@ -47,7 +49,7 @@ for c in load clear abort mixed parts onepart applock \
 	mkdir -p "$work"
 	find "$work" -mindepth 1 -delete
 	# $c is a case name and its argument, so it is split on purpose.
-	out=$(cd "$BUILD" && timeout "${SI_SWEEP_TIMEOUT:-120}" "$BIN" $c 2>&1)
+	out=$(cd "$BUILD" && run_with_timeout "${SI_SWEEP_TIMEOUT:-120}" "$BIN" $c 2>&1)
 	st=$?
 	echo "$out" | sed -n '1,6p' | sed 's/^/  /'
 	if [ "$st" -ne 0 ] ; then
