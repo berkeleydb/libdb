@@ -252,7 +252,8 @@ catches the bare window. It used to fail when that happened in most runs. The
 limit was removed: catching the window is allowed by the contract, and the count
 follows timing (16 unused bytes in a lock structure moved it from 0-4 to 9-10 of
 10). This arm now fails only if coupling order breaks or the program reports an
-error. So the normal arm's `A FREE` alone does not prove that the hook fired. A
+error. The normal arm's `A FREE` alone does not prove that the hook fired, so
+that arm also requires the vector to take at least 25 ms; the hook sleeps 50. A
 change that held a lock across all elements would still make the normal arm
 observe `A HELD`, and fail.
 

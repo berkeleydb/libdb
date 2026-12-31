@@ -59,6 +59,9 @@
 /* DB_TEST_LOCKVEC_GAP comes from db_int.h (src/dbinc/db_int.in). */
 #define	LOCKVEC_GAP_SLOT	DB_TEST_LOCKVEC_GAP
 
+/* The hook sleeps 50 ms and a sleep never ends early, so 25 means it fired. */
+#define	HOOK_MIN_MS		25
+
 static int failures = 0;
 static int checks = 0;
 
@@ -84,6 +87,7 @@ struct work {
 	int		coupling;	/* 0 = scenario 1, 1 = scenario 2 */
 	volatile int	vec_done;	/* set after lock_vec returns */
 	int		vec_ret;
+	double		vec_ms;		/* how long lock_vec took */
 	DB_LOCK		got_c;
 };
 
@@ -106,6 +110,7 @@ worker(void *arg)
 	struct work *w = arg;
 	DB_LOCKREQ req[2];
 	DBT obj_a, obj_c;
+	struct timespec t0, t1;
 
 	mkobj(&obj_a, OBJ_A);
 	mkobj(&obj_c, OBJ_C);
@@ -130,8 +135,12 @@ worker(void *arg)
 	/* Arm the between-elements yield for this thread's calls. */
 	(void)pthread_barrier_wait(&bar);
 
+	(void)clock_gettime(CLOCK_MONOTONIC, &t0);
 	w->vec_ret = dbenv->lock_vec(dbenv, w->locker, 0, req, 2, NULL);
 	w->vec_done = 1;
+	(void)clock_gettime(CLOCK_MONOTONIC, &t1);
+	w->vec_ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3;
+	w->vec_ms += (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
 	if (w->vec_ret == 0)
 		w->got_c = req[w->coupling ? 0 : 1].lock;
 	return (NULL);
@@ -219,6 +228,12 @@ run_scenario(int coupling, int no_hook)
 	(void)pthread_join(tid, NULL);
 	/* Disarm the hook now that the worker is done. */
 	dbenv->env->test_abort = 0;
+
+	/* The probe can catch the bare window too, so check the hook itself. */
+	if (!no_hook)
+		CHECK(w.vec_ms >= HOOK_MIN_MS,
+		    "the gap hook did not fire: the vector took %.3f ms",
+		    w.vec_ms);
 
 	if (coupling) {
 		/*

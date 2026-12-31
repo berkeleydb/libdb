@@ -19,8 +19,9 @@
 #     moved it from 0-4 to 9-10 of 10.  Fails if coupling order breaks or
 #     the program reports an error.
 #
-# Because the bare window can be caught, a PASS of the normal arm does not show
-# that the hook fired.
+# Because the bare window can be caught, seeing A free does not show that the
+# hook fired.  The normal arm also requires that the vector took as long as the
+# hook's sleep makes it, so a hook that does nothing fails.
 #
 # Library discovery follows test/db/run_handle_sizes.sh.
 
