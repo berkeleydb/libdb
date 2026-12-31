@@ -246,17 +246,15 @@ submits the `[GET C, PUT A]` couple `__db_lget` uses. The probe confirms A is
 **held for the whole vector** (`A HELD during vector`): the coupling locker gets
 the new lock before dropping the old, so it is never lock-less. PASS.
 
-**Teeth (FAIL-before / PASS-after on the detection itself).** The runner also
-builds a sabotage arm with `-DLOCKVEC_NO_HOOK`, which keeps everything identical
-but does **not** arm the hook. Without the yield the real inter-element window
-is microseconds, so scenario 1's probe can no longer catch it: it observes
-`A HELD during vector` — the same scenario flips from FREE to HELD purely
-because the hook stopped firing. The runner asserts that flip. This proves the
-normal arm's `A FREE` is a **genuine detection of the inter-element window, not
-timing luck**, and that the test would catch a regression that made `__lock_vec`
-hold a lock across all elements (true whole-vector atomicity): such a change
-would make even the hooked normal arm observe `A HELD`, and the normal arm would
-then FAIL. Verified robust across `-O0/-O1/-O2` and 5 repeated runs.
+**The no-hook arm.** The runner also builds the program with
+`-DLOCKVEC_NO_HOOK`, which does not arm the hook, and prints how often the probe
+catches the bare window. It used to fail when that happened in most runs. The
+limit was removed: catching the window is allowed by the contract, and the count
+follows timing (16 unused bytes in a lock structure moved it from 0-4 to 9-10 of
+10). This arm now fails only if coupling order breaks or the program reports an
+error. So the normal arm's `A FREE` alone does not prove that the hook fired. A
+change that held a lock across all elements would still make the normal arm
+observe `A HELD`, and fail.
 
 **Why not force atomicity with `set_lk_partitions(1)`?** An earlier version of
 this test tried to force the vector atomic by dropping to one partition. It does
