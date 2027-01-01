@@ -30,6 +30,7 @@
  *	hole	a file with an empty page in place of a region page, as
  *		earlier releases could leave it
  *	delete	pages with free slots between the records
+ *	bulk	bulk reads over such pages and over region pages
  *	kill	the process dies in a transaction that has truncated the heap
  *
  * usage: heap_gaps <home> <case>
@@ -154,6 +155,36 @@ scan(DB_TXN *txn, u_int32_t first, u_int32_t next)
 		return (-1);
 	}
 	return (n);
+}
+
+/* Count the records with bulk reads. */
+static long
+scan_bulk(void)
+{
+	DBC *dbc;
+	DBT k, d;
+	void *p, *kp, *dp;
+	size_t klen, dlen;
+	long n;
+	int ret;
+	static u_int32_t buf[2048];
+
+	memset(&k, 0, sizeof(k));
+	memset(&d, 0, sizeof(d));
+	d.data = buf;
+	d.ulen = sizeof(buf);
+	d.flags = DB_DBT_USERMEM;
+	CK(db->cursor(db, NULL, &dbc, 0));
+	n = 0;
+	while ((ret = dbc->get(dbc, &k, &d, DB_NEXT | DB_MULTIPLE_KEY)) == 0)
+		for (DB_MULTIPLE_INIT(p, &d);;) {
+			DB_MULTIPLE_KEY_NEXT(p, &d, kp, klen, dp, dlen);
+			if (p == NULL)
+				break;
+			n++;
+		}
+	CK(dbc->close(dbc));
+	return (ret == DB_NOTFOUND ? n : -1);
 }
 
 static void
@@ -656,6 +687,18 @@ case_delete(void)
 	check(i - n);
 }
 
+static void
+case_bulk(void)
+{
+	case_delete();
+	expect("DB_MULTIPLE_KEY", scan_bulk(), 34);
+	reclen = RECMAX;
+	while (append(db, NULL) < REGION(3))
+		;
+	expect("DB_MULTIPLE_KEY over region pages",
+	    scan_bulk(), scan(NULL, DB_FIRST, DB_NEXT));
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -668,6 +711,7 @@ main(int argc, char *argv[])
 		{ "abort", case_abort },
 		{ "snap", case_snap },
 		{ "delete", case_delete },
+		{ "bulk", case_bulk },
 		{ "low", case_low },
 		{ "crash", case_crash },
 		{ "other", case_other },
