@@ -27,6 +27,8 @@
  *		appended before DB->truncate; then recover from the log
  *	rollback a region that an abort took back while the next one was about
  *		to be created
+ *	hole	a file with an empty page in place of a region page, as
+ *		earlier releases could leave it
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -548,6 +550,58 @@ case_rollback(void)
 	close_and_verify();
 }
 
+/* A backup has all the records. */
+static void
+backup(long want)
+{
+	DB *b, *save;
+	char dir[1024], path[1024];
+
+	(void)snprintf(dir, sizeof(dir), "%s/backup", home);
+	(void)snprintf(path, sizeof(path), "%s/backup/heap.db", home);
+	(void)mkdir(dir, 0755);
+	CK(db->sync(db, 0));
+	CK(env->dbbackup(env, "heap.db", dir, 0));
+	CK(db_create(&b, NULL, 0));
+	expect("DB->verify of the backup",
+	    b->verify(b, path, NULL, NULL, 0), 0);
+	CK(db_create(&b, NULL, 0));
+	CK(b->open(b, NULL, path, NULL, DB_HEAP, DB_RDONLY, 0));
+	save = db;
+	db = b;
+	expect("records in the backup", scan(NULL, DB_FIRST, DB_NEXT), want);
+	db = save;
+	CK(b->close(b, 0));
+}
+
+static void
+case_hole(void)
+{
+	db_pgno_t pgno;
+	void *page;
+	int i;
+
+	(void)append(db, NULL);
+	(void)append_past_region(NULL, REGION(1));
+	expect("the third region's page", (long)append_past_region(NULL, REGION(2)),
+	    (long)REGION(3) + 1);
+	for (pgno = REGION(2); pgno <= REGION(2) + 1; pgno++) {
+		CK(__memp_fget(db->mpf,
+		    &pgno, NULL, NULL, DB_MPOOL_FREE, &page));
+	}
+	backup(2);
+	check(2);
+	close_and_verify();
+
+	/* Now there are empty pages.  Later appends use the region again. */
+	env_open(0);
+	backup(2);
+	for (i = 0; i < 2 * RSIZE; i++)
+		(void)append(db, NULL);
+	check(i + 2);
+	close_and_verify();
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -563,6 +617,7 @@ main(int argc, char *argv[])
 		{ "crash", case_crash },
 		{ "other", case_other },
 		{ "rollback", case_rollback },
+		{ "hole", case_hole },
 	};
 	size_t i;
 

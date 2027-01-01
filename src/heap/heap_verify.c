@@ -283,8 +283,10 @@ __heap_vrfy_structure(dbp, vdp, flags)
 
 	/*
 	 * Not much structure to verify.  Just make sure region pages are where
-	 * they're supposed to be.  If we don't have FTRUNCATE, there could be
-	 * a zero'd out page where the region page is supposed to be.
+	 * they're supposed to be.  There can be an empty page in place of a
+	 * region page: appenders used to skip regions that DB->truncate or an
+	 * abort had removed.  Such a region has no pages in use, and the next
+	 * append to it creates the region page.
 	 */
 	next_region = FIRST_HEAP_RPAGE;
 	high_pgno = 0;
@@ -302,11 +304,8 @@ __heap_vrfy_structure(dbp, vdp, flags)
 			   "Page %lu: heap database page of incorrect type %lu",
 			    "%lu %lu"), (u_long)i, (u_long)pip->type));
 			isbad = 1;
-		} else if (i == next_region && pip->type != P_IHEAP
-#ifndef HAVE_FTRUNCATE
-		    && pip->type != P_INVALID
-#endif
-		) {
+		} else if (i == next_region &&
+		    pip->type != P_IHEAP && pip->type != P_INVALID) {
 			EPRINT((dbp->env, DB_STR_A("1164",
 		  "Page %lu: heap database missing region page (page type %lu)",
 			    "%lu %lu"), (u_long)i, (u_long)pip->type));
@@ -316,7 +315,8 @@ __heap_vrfy_structure(dbp, vdp, flags)
 			goto err;
 
 		if (i == next_region) {
-			high_pgno = pip->prev_pgno;
+			high_pgno =
+			    pip->type == P_IHEAP ? pip->prev_pgno : 0;
 			next_region += HEAP_REGION_SIZE(dbp) + 1;
 		} else if (pip->type != P_INVALID && i > high_pgno) {
 			EPRINT((dbp->env, DB_STR_A("1166",
