@@ -32,6 +32,7 @@
  *	delete	pages with free slots between the records
  *	bulk	bulk reads over such pages and over region pages
  *	kill	the process dies in a transaction that has truncated the heap
+ *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -50,7 +51,7 @@
 static DB_ENV *env;
 static DB *db;
 static const char *home;
-static u_int32_t openflags, pgsize, regsize, reclen;
+static u_int32_t dbflags, openflags, pgsize, regsize, reclen;
 static int failed;
 
 #define	CK(e) do {							\
@@ -78,6 +79,8 @@ heap_open(void)
 
 	CK(db_create(&dbp, env, 0));
 	CK(dbp->set_pagesize(dbp, pgsize));
+	if (dbflags != 0)
+		CK(dbp->set_flags(dbp, dbflags));
 	if (regsize != 0)
 		CK(dbp->set_heap_regionsize(dbp, regsize));
 	CK(dbp->open(dbp, NULL, "heap.db", NULL,
@@ -699,6 +702,16 @@ case_bulk(void)
 	    scan_bulk(), scan(NULL, DB_FIRST, DB_NEXT));
 }
 
+static void
+case_notdur(void)
+{
+	int i;
+
+	for (i = 0; i < 3 * RSIZE; i++)
+		(void)append(db, NULL);
+	truncate_and_verify(i);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -718,6 +731,7 @@ main(int argc, char *argv[])
 		{ "rollback", case_rollback },
 		{ "hole", case_hole },
 		{ "kill", case_kill },
+		{ "notdur", case_notdur },
 	};
 	size_t i;
 
@@ -734,6 +748,8 @@ main(int argc, char *argv[])
 	regsize = i == 0 ? 0 : RSIZE;
 	reclen = i == 0 ? 100 : RECMAX;
 	openflags = strcmp(argv[2], "snap") == 0 ? DB_MULTIVERSION : 0;
+	if (strcmp(argv[2], "notdur") == 0)
+		dbflags = DB_TXN_NOT_DURABLE;
 	env_open(0);
 	cases[i].fn();
 	printf("%s: %s\n", argv[2], failed ? "FAIL" : "PASS");
