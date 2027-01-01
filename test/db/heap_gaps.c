@@ -20,6 +20,7 @@
  *	region	a gap that an appender left by moving to the next region
  *	abort	a page that an abort took back, below a committed one
  *	snap	a gap, seen by a snapshot that is older than a DB->truncate
+ *	low	a committed record on a page above the cache's last page number
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -303,6 +304,50 @@ case_snap(void)
 	check(0);
 }
 
+static void
+case_low(void)
+{
+	DB_HEAP_RID rid;
+	DB_MPOOLFILE *mpf;
+	DB_TXN *txn;
+	DBT k;
+	db_pgno_t a, b, c, last, pgno;
+	void *page;
+
+	mpf = db->mpf;
+
+	/*
+	 * Write out a page that a transaction created in the next region, so
+	 * that the pages before it can be read as empty ones.  Then abort.
+	 */
+	(void)append(db, NULL);
+	b = append(db, NULL);
+	CK(env->txn_begin(env, NULL, &txn, 0));
+	(void)append_past_region(txn, REGION(1));
+	CK(mpf->sync(mpf));
+	for (pgno = b + 1; pgno <= b + 3; pgno++) {
+		CK(__memp_fget(mpf, &pgno, NULL, NULL, 0, &page));
+		CK(__memp_fput(mpf, NULL, page, DB_PRIORITY_UNCHANGED));
+	}
+	CK(txn->abort(txn));
+
+	/* A delete sends the next append back to the first region. */
+	memset(&k, 0, sizeof(k));
+	memset(&rid, 0, sizeof(rid));
+	rid.pgno = b;
+	k.data = &rid;
+	k.size = sizeof(rid);
+	CK(db->del(db, NULL, &k, 0));
+	a = append(db, NULL);
+	c = append(db, NULL);
+	CK(mpf->get_last_pgno(mpf, &last));
+	printf("records on pages %lu and %lu, last page %lu\n",
+	    (u_long)a, (u_long)c, (u_long)last);
+	expect("the cache's last page is not below the last record's",
+	    last >= c, 1);
+	check(3);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -314,6 +359,7 @@ main(int argc, char *argv[])
 		{ "region", case_region },
 		{ "abort", case_abort },
 		{ "snap", case_snap },
+		{ "low", case_low },
 	};
 	size_t i;
 
