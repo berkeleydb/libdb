@@ -42,16 +42,20 @@ build() {	# build <dir> [configure arguments]
 		echo "BUILD FAILED in $bdir (see $bdir/*.log)"; return 1; }
 }
 
-sweep() {	# sweep <dir> ; sets good and bad
+# The exit status is 0 both when a clean build survives and when a planted bug
+# is caught, so look for the verdict too.  Without that, phase 2 would pass if
+# the bug never reached the library.
+sweep() {	# sweep <dir> <verdict> ; sets good and bad
 	good=0; bad=0
 	for seed in $SEEDS; do for threads in $THREADS; do
 		if ( cd "$1" && timeout "$TIMEOUT" ./gc_powercut \
-		    "$seed" "$threads" "$ROUNDS" "$MINWAIT" ) >"$1/run.out" 2>&1
+		    "$seed" "$threads" "$ROUNDS" "$MINWAIT" ) >"$1/run.out" 2>&1 &&
+		    grep -q "^gc_powercut: $2 " "$1/run.out"
 		then
 			good=$((good + 1))
 			tail -2 "$1/run.out" | sed 's/^/  /'
 		else
-			echo "  seed $seed, $threads threads: exit status $?"
+			echo "  seed $seed, $threads threads: no \"$2\" verdict"
 			bad=$((bad + 1))
 			tail -6 "$1/run.out" | sed 's/^/    /'
 		fi
@@ -60,14 +64,14 @@ sweep() {	# sweep <dir> ; sets good and bad
 
 echo "=== PHASE 1: clean build, every acknowledged commit must survive ==="
 build "$PREFIX/clean" || exit 1
-sweep "$PREFIX/clean"
+sweep "$PREFIX/clean" PASS
 pass=$good; fail=$bad
 echo "PHASE1: pass=$pass fail=$fail"
 
 # The define has to reach the library, so it goes in CPPFLAGS at configure time.
 echo "=== PHASE 2: planted bug 10 (NOWAIT), every run must catch it ==="
 build "$PREFIX/nowait" CPPFLAGS="-DDB_DST_INJECT_BUG=10" || exit 1
-sweep "$PREFIX/nowait"
+sweep "$PREFIX/nowait" "CAUGHT NOWAIT"
 echo "PHASE2: caught=$good missed=$bad"
 
 if [ "$fail" -eq 0 ] && [ "$bad" -eq 0 ]; then
