@@ -198,9 +198,14 @@ __heap_stat_callback(dbc, h, cookie, putp)
 	case P_HEAP:
 		/*
 		 * We can't just use NUM_ENT, otherwise we'd mis-count split
-		 * records.
+		 * records.  After deletes there are free slots between the
+		 * records, so look as far as the highest used one.
 		 */
-		for (i = 0; i < NUM_ENT(h); i++) {
+		if (NUM_ENT(h) == 0)
+			break;
+		for (i = 0; i <= HEAP_HIGHINDX(h); i++) {
+			if (HEAP_OFFSETTBL(dbp, h)[i] == 0)
+				continue;
 			hdr = (HEAPHDR *)P_ENTRY(dbp, h, i);
 			if (!F_ISSET(hdr, HEAP_RECSPLIT) ||
 			    F_ISSET(hdr, HEAP_RECFIRST))
