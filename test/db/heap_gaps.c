@@ -23,6 +23,10 @@
  *	low	a committed record on a page above the cache's last page number
  *	crash	an append that has to start over in a region that an abort took
  *		back, and finds the page that it had chosen gone too
+ *	other	append with another handle, and in another process, that last
+ *		appended before DB->truncate; then recover from the log
+ *	rollback a region that an abort took back while the next one was about
+ *		to be created
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -31,6 +35,7 @@
 #include "db_int.h"
 #include "dbinc/db_page.h"
 #include "dbinc/mp.h"
+#include <sys/wait.h>
 #include <pthread.h>
 
 #define	RECMAX	300			/* More than half a small page. */
@@ -422,6 +427,127 @@ case_crash(void)
 	close_and_verify();
 }
 
+/*
+ * Run fn in a child that attaches to the environment, tell it when to go on
+ * through the pipe, and have it exit without closing anything.
+ */
+static pid_t
+child(void (*fn)(int), int *fdp)
+{
+	pid_t pid;
+	int fd[2];
+
+	if (pipe(fd) != 0 || (pid = fork()) == -1)
+		exit(2);
+	if (pid == 0) {
+		(void)close(fd[1]);
+		fn(fd[0]);
+		_exit(failed);
+	}
+	(void)close(fd[0]);
+	*fdp = fd[1];
+	return (pid);
+}
+
+static void
+await(pid_t pid, int want)
+{
+	int st;
+
+	if (waitpid(pid, &st, 0) != pid)
+		exit(2);
+	expect("child's exit status", st, want);
+}
+
+/* Append, wait for the other process to truncate, and append again. */
+static void
+stale_child(int fd)
+{
+	char c;
+
+	env_open(0);
+	(void)append(db, NULL);
+	(void)kill(getppid(), SIGUSR1);
+	if (read(fd, &c, 1) != 1)
+		exit(2);
+	expect("the other process's page",
+	    append(db, NULL) < REGION(2), 1);
+}
+
+static void
+case_other(void)
+{
+	DB *db2;
+	sigset_t set;
+	pid_t pid;
+	u_int32_t n;
+	int fd, i, sig;
+	char path[1024];
+
+	db2 = heap_open();
+	for (i = 0; i < 3 * RSIZE + 2; i++)
+		(void)append(db2, NULL);
+	(void)sigemptyset(&set);
+	(void)sigaddset(&set, SIGUSR1);
+	(void)sigaddset(&set, SIGCHLD);
+	(void)sigprocmask(SIG_BLOCK, &set, NULL);
+	pid = child(stale_child, &fd);
+	if (sigwait(&set, &sig) != 0 || sig != SIGUSR1)
+		exit(2);
+	CK(db->truncate(db, NULL, &n, 0));
+	expect("DB->truncate", (long)n, i + 1);
+
+	expect("the other handle's page", append(db2, NULL) < REGION(2), 1);
+	if (write(fd, "", 1) != 1)
+		exit(2);
+	await(pid, 0);
+	check(2);
+	CK(env->log_flush(env, NULL));
+
+	/* Start from the log alone. */
+	CK(db2->close(db2, 0));
+	CK(db->close(db, 0));
+	CK(env->close(env, 0));
+	(void)snprintf(path, sizeof(path), "%s/heap.db", home);
+	(void)unlink(path);
+	env_open(DB_RECOVER_FATAL);
+	check(2);
+	close_and_verify();
+}
+
+static void
+case_rollback(void)
+{
+	DB_TXN *txn;
+	pthread_t t;
+	uintmax_t waits;
+	db_pgno_t c, r2;
+	void *page;
+
+	r2 = REGION(2);
+	(void)append(db, NULL);
+
+	/*
+	 * A transaction creates the second region.  While that region's page is
+	 * latched another append moves on to the third, and waits for the
+	 * metadata lock to create it.  The abort then takes back the second.
+	 */
+	CK(env->txn_begin(env, NULL, &txn, 0));
+	expect("first page",
+	    (long)append_past_region(txn, REGION(1)), (long)r2 + 1);
+	waits = lock_waits();
+	CK(__memp_fget(db->mpf, &r2, NULL, NULL, DB_MPOOL_DIRTY, &page));
+	if (pthread_create(&t, NULL, appender, &c) != 0)
+		exit(2);
+	next_wait(&waits);
+	CK(__memp_fput(db->mpf, NULL, page, DB_PRIORITY_UNCHANGED));
+	CK(txn->abort(txn));
+	(void)pthread_join(t, NULL);
+	expect("second record before the third region", c < REGION(3), 1);
+	check(2);
+	close_and_verify();
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -435,6 +561,8 @@ main(int argc, char *argv[])
 		{ "snap", case_snap },
 		{ "low", case_low },
 		{ "crash", case_crash },
+		{ "other", case_other },
+		{ "rollback", case_rollback },
 	};
 	size_t i;
 

@@ -1945,8 +1945,16 @@ find:	while ((ret = __memp_fget(mpf, &region_pgno,
 		    mpf, dbc->thread_info, rpage, dbc->priority)) != 0)
 			return (ret);
 
-		if ((ret = __heap_create_region(dbc, region_pgno)) != 0)
+		data_pgno = region_pgno;
+		if ((ret = __heap_create_region(dbc, &region_pgno)) != 0)
 			return (ret);
+		if (region_pgno != data_pgno) {
+			/* The regions before it are gone: use the last one. */
+			h->curregion = start_region = region_pgno;
+			h->curpgindx = 0;
+			max = HEAP_REGION_SIZE(dbp);
+			i = 0;
+		}
 	}
 
 	start = h->curpgindx;
