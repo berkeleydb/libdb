@@ -1408,7 +1408,8 @@ __rep_grow_sites(env, nsites)
 	REGENV *renv;
 	REGINFO *infop;
 	REP *rep;
-	int ret, *tally;
+	REP_VTALLY *tally, *v2tally;
+	int ret;
 	u_int32_t nalloc;
 
 	rep = env->rep_handle->region;
@@ -1429,40 +1430,34 @@ __rep_grow_sites(env, nsites)
 	 * We allocate 2 tally regions, one for tallying VOTE1's and
 	 * one for VOTE2's.  Always grow them in tandem, because if we
 	 * get more VOTE1's we'll always expect more VOTE2's then too.
+	 *
+	 * An election may already have counted votes in the old regions, so
+	 * carry them over, and keep the old regions if we can't get both.
 	 */
 	if ((ret = __env_alloc(infop,
-	    (size_t)nalloc * sizeof(REP_VTALLY), &tally)) == 0) {
-		if (rep->tally_off != INVALID_ROFF)
-			 __env_alloc_free(
-			     infop, R_ADDR(infop, rep->tally_off));
-		rep->tally_off = R_OFFSET(infop, tally);
-		if ((ret = __env_alloc(infop,
-		    (size_t)nalloc * sizeof(REP_VTALLY), &tally)) == 0) {
-			/* Success */
-			if (rep->v2tally_off != INVALID_ROFF)
-				 __env_alloc_free(infop,
-				    R_ADDR(infop, rep->v2tally_off));
-			rep->v2tally_off = R_OFFSET(infop, tally);
-			rep->asites = nalloc;
-			rep->nsites = nsites;
-		} else {
-			/*
-			 * We were unable to allocate both.  So, we must
-			 * free the first one and reinitialize.  If
-			 * v2tally_off is valid, it is from an old
-			 * allocation and we are clearing it all out due
-			 * to the error.
-			 */
-			if (rep->v2tally_off != INVALID_ROFF)
-				 __env_alloc_free(infop,
-				    R_ADDR(infop, rep->v2tally_off));
-			__env_alloc_free(infop,
-			    R_ADDR(infop, rep->tally_off));
-			rep->v2tally_off = rep->tally_off = INVALID_ROFF;
-			rep->asites = 0;
-		}
+	    (size_t)nalloc * sizeof(REP_VTALLY), &tally)) != 0)
+		goto err;
+	if ((ret = __env_alloc(infop,
+	    (size_t)nalloc * sizeof(REP_VTALLY), &v2tally)) != 0) {
+		__env_alloc_free(infop, tally);
+		goto err;
 	}
-	MUTEX_UNLOCK(env, renv->mtx_regenv);
+	if (rep->tally_off != INVALID_ROFF) {
+		memcpy(tally, R_ADDR(infop, rep->tally_off),
+		    (size_t)rep->asites * sizeof(REP_VTALLY));
+		__env_alloc_free(infop, R_ADDR(infop, rep->tally_off));
+	}
+	if (rep->v2tally_off != INVALID_ROFF) {
+		memcpy(v2tally, R_ADDR(infop, rep->v2tally_off),
+		    (size_t)rep->asites * sizeof(REP_VTALLY));
+		__env_alloc_free(infop, R_ADDR(infop, rep->v2tally_off));
+	}
+	rep->tally_off = R_OFFSET(infop, tally);
+	rep->v2tally_off = R_OFFSET(infop, v2tally);
+	rep->asites = nalloc;
+	rep->nsites = nsites;
+
+err:	MUTEX_UNLOCK(env, renv->mtx_regenv);
 	return (ret);
 }
 
