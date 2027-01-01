@@ -1,0 +1,37 @@
+# v2027.01.01 qualification: linux-x86_64 (Linux 6.1.0-60-cloud-amd64 x86_64)
+prev: v2026.12.26
+cand: 72a276c9 release: libdb 2027.01.01 (draft, for CI on the combined tree)
+candidate db_version: libdb 2027.01.01 (January 1, 2027)
+
+## gate 4 region signature (default configure)
+  prev: 0x65f477f8
+  cand: 0xc99d9313
+  SIGNATURE CHANGED
+
+## gate 3 public ABI (handle sizes, soname, exported symbols)
+  prev soname: libdb-2026.1.so
+  prev exported symbols: 1869
+  cand soname: libdb-2026.1.so
+  cand exported symbols: 1872
+  symbols removed: 0  added: 3
+    	__lock_sitrigger
+    	__txn_detail_free
+    	__txn_detail_release
+  handle_sizes: run_handle_sizes.sh: PASS
+
+## new regression tests: previous release / candidate (each from the candidate tree)
+  run_txn_detail_recycle: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_cursor_swap_latch: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_lock_family_stripes: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_si_sweep: FAIL (0 cases fail) / PASS (0 cases fail)
+  run_rep_vote_table: FAIL (0 cases fail) / PASS (0 cases fail)
+
+## gate 1 test/db tier (release, diagnostic, compression+diagnostic)
+  cand rel: rc=0 runners=81 pass=73 skip=8 fail=0
+  cand diag: rc=0 runners=81 pass=73 skip=8 fail=0
+  cand comp: rc=0 runners=81 pass=73 skip=8 fail=0
+
+## T TCL on the candidate (--enable-diagnostic --enable-test)
+  TCL: 69 of 70 pass; failed: env020(rc=134)
+
+## done 2027-01-01T16:48:56Z
