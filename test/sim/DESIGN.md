@@ -322,7 +322,7 @@ recovery falsely looks corrupt. `test_sim_crash_recover` **always** runs
 `DB_RECOVER` before `db->verify`.
 
 **Planted-bug harness** (`sim_inject.h`, `DB_DST_INJECT_BUG=<n>`) — the
-FoundationDB-grade "DST finds real bugs" proof, LANDED. **Nine** known bugs
+FoundationDB-grade "DST finds real bugs" proof, LANDED. **Ten** known bugs
 planted at real library sites, each caught by a scenario within **K=1**
 seeds (`test/sim/dst-bug-inject.sh` builds a dedicated library per bug and
 asserts the catch, reporting the catch-latency K):
@@ -338,9 +338,10 @@ asserts the catch, reporting the catch-latency K):
 | 7 SYNCSKIP | `__memp_sync_int` (mp_sync.c) writes a single-file sync's pages but skips the fsync | `test_sim_ckp_crash` | pages written but not durable; write-back crash drops them, flushed records lost |
 | 8 LOGWRITEIGNORE | `__log_write` (log_put.c) ignores an `__os_io` write error and advances `w_off` | `test_sim_log_enospc` | a commit is acked whose log bytes never persisted; lost after crash |
 | 9 RECINITNOSTAMP | `__db_pg_alloc_recover` (db_rec.c) skips the meta-page LSN stamp on redo | `test_sim_recovery_redo_crash` | a non-idempotent redo -- caught ONLY by the crash-during-recovery loop (invisible to plain double-recover + single crash+recover): re-applying the redo after a mid-recovery crash corrupts the meta page |
+| 10 NOWAIT | `__log_flush_int` (log_put.c) lets a commit succeed without waiting for the flush in progress | `gc_powercut` | acknowledged commits lost at a power cut; takes commits that wait for each other to notice |
 
 Measured catch-latency (dst-bug-inject.sh, K max 8): **all nine caught at K=1**.
-A normal build (`DB_DST_INJECT_BUG` undefined) compiles all nine out and every
+A normal build (`DB_DST_INJECT_BUG` undefined) compiles all ten out and every
 scenario passes; the OFF library has **0** `__db_sim_*` symbols (verified via
 `nm` on a fresh `--enable-debug` build tree).
 

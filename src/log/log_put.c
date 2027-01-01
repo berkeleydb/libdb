@@ -1090,6 +1090,18 @@ __log_flush_int(dblp, lsnp, release)
 	 * own LSN -- it never infers coverage from the mere fact that a flush
 	 * happened.
 	 */
+#if defined(HAVE_DST)
+#if DB_DST_BUG(10)
+	/*
+	 * PLANTED BUG NOWAIT (DB_DST_INJECT_BUG=10): report success while the
+	 * flush this commit should wait for is still in progress.  A crash
+	 * before some flush covers the record loses an acknowledged commit,
+	 * which gc_powercut looks for.  Compiled out of every normal build.
+	 */
+	if (release && lp->in_flush != 0 && __log_group_commit_enabled())
+		return (0);
+#endif
+#endif
 	if (release && lp->in_flush != 0 && __log_group_commit_enabled()) {
 		if ((commit = SH_TAILQ_FIRST(
 		    &lp->free_commits, __db_commit)) == NULL) {

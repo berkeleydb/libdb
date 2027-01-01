@@ -1789,6 +1789,13 @@ test_sim_gc_mixed: test_sim_gc_mixed@o@ $(DEF_LIB)
 	    $(LDFLAGS) test_sim_gc_mixed@o@ $(DEF_LIB) $(TEST_LIBS) $(LIBS)
 	$(POSTLINK) $@
 
+gc_powercut@o@: $(testdir)/sim/gc_powercut.c
+	$(CC) $(DST_CFLAGS) $(DEPFLAGS) $(testdir)/sim/gc_powercut.c
+gc_powercut: gc_powercut@o@ $(DEF_LIB)
+	$(CCLINK) -o $@ \
+	    $(LDFLAGS) gc_powercut@o@ $(DEF_LIB) $(TEST_LIBS) $(LIBS)
+	$(POSTLINK) $@
+
 test_sim_gc_fault@o@: $(testdir)/sim/test_sim_gc_fault.c
 	$(CC) $(DST_CFLAGS) $(DEPFLAGS) $(testdir)/sim/test_sim_gc_fault.c
 test_sim_gc_fault: test_sim_gc_fault@o@ $(DEF_LIB)
@@ -2082,7 +2089,7 @@ dst_tests: test_sim_rng test_sim_crash_recover test_sim_torn \
 	test_sim_buggify \
 	test_sim_clockskew_timeout test_sim_clockskew_ckp \
 	test_sim_clockskew_backward test_sim_group_commit \
-	test_sim_gc_ordering test_sim_gc_mixed test_sim_gc_fault
+	test_sim_gc_ordering test_sim_gc_mixed test_sim_gc_fault gc_powercut
 
 ##################################################
 # Malloc-failure injection (SQLite-style) -- test/faultinject/.

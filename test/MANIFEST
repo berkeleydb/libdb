@@ -755,6 +755,9 @@ sim	test_sim_enospc
 sim	test_sim_gc_ordering
 sim	test_sim_gc_mixed
 sim	test_sim_gc_fault
+# Commits that wait for another thread's flush.  Builds a clean library and one
+# in which they do not wait, and has to tell the two apart.
+sim	gc-powercut-gate
 
 # RFC 0007 optimistic read validation.  opt_teeth.sh rebuilds a SABOTAGED
 # library (BH.gen never bumped) and requires the probe to FAIL, so this verdict
