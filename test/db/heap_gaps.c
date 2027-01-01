@@ -25,6 +25,7 @@
  *		back, and finds the page that it had chosen gone too
  *	other	append with another handle, and in another process, that last
  *		appended before DB->truncate; then recover from the log
+ *	again	an append that starts over and ends up on an earlier page
  *	rollback a region that an abort took back while the next one was about
  *		to be created
  *	hole	a file with an empty page in place of a region page, as
@@ -558,6 +559,40 @@ case_other(void)
 }
 
 static void
+case_again(void)
+{
+	DB_TXN *txn;
+	pthread_t t;
+	uintmax_t waits;
+	db_pgno_t c;
+
+	/*
+	 * An appender waits to create the fourth page of a new region, after
+	 * the three that a transaction made.  The transaction goes on to the
+	 * next region, which puts the handle back at a region's first page, and
+	 * aborts.  The appender makes the region again, and uses its second
+	 * page.  Nothing may be left of its first choice.
+	 */
+	(void)append(db, NULL);
+	CK(env->txn_begin(env, NULL, &txn, 0));
+	(void)append_past_region(txn, REGION(1));
+	(void)append(db, txn);
+	expect("third page", (long)append(db, txn), (long)REGION(2) + 3);
+	waits = lock_waits();
+	if (pthread_create(&t, NULL, appender, &c) != 0)
+		exit(2);
+	next_wait(&waits);
+	expect("next region", (long)append_past_region(txn, REGION(2)),
+	    (long)REGION(3) + 1);
+	CK(txn->abort(txn));
+	(void)pthread_join(t, NULL);
+	printf("the appender used page %lu\n", (u_long)c);
+	expect("an earlier page than it chose first", c < REGION(2) + 4, 1);
+	check(2);
+	close_and_verify();
+}
+
+static void
 case_rollback(void)
 {
 	DB_TXN *txn;
@@ -833,6 +868,7 @@ main(int argc, char *argv[])
 		{ "low", case_low },
 		{ "crash", case_crash },
 		{ "other", case_other },
+		{ "again", case_again },
 		{ "rollback", case_rollback },
 		{ "hole", case_hole },
 		{ "kill", case_kill },
