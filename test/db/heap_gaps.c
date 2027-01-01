@@ -32,6 +32,7 @@
  *	delete	pages with free slots between the records
  *	bulk	bulk reads over such pages and over region pages
  *	kill	the process dies in a transaction that has truncated the heap
+ *	redo	the process dies after a DB->truncate that has committed
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -638,35 +639,60 @@ case_hole(void)
 	close_and_verify();
 }
 
-/* Truncate in a transaction, and die before it ends. */
+/*
+ * Truncate in a transaction, and die: before it ends, or after it and a few
+ * more appends have committed, but before their pages are written.
+ */
 static void
-truncate_child(int fd)
+truncate_child(int after)
 {
 	DB_TXN *txn;
 	u_int32_t n;
 	int i;
 
-	(void)fd;
 	env_open(0);
 	for (i = 0; i < 3 * RSIZE; i++)
 		(void)append(db, NULL);
 	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
 	CK(env->txn_begin(env, NULL, &txn, 0));
 	CK(db->truncate(db, txn, &n, 0));
+	if (after != 0) {
+		CK(txn->commit(txn, 0));
+		while (after-- > 0)
+			(void)append(db, NULL);
+	}
 	(void)kill(getpid(), SIGKILL);
+}
+
+static void
+truncate_and_die(int after, long want)
+{
+	pid_t pid;
+
+	CK(db->close(db, 0));
+	CK(env->close(env, 0));
+	if ((pid = fork()) == -1)
+		exit(2);
+	if (pid == 0) {
+		truncate_child(after);
+		_exit(2);
+	}
+	await(pid, SIGKILL);
+	env_open(DB_RECOVER);
+	check(want);
+	close_and_verify();
 }
 
 static void
 case_kill(void)
 {
-	int fd;
+	truncate_and_die(0, 3 * RSIZE);
+}
 
-	CK(db->close(db, 0));
-	CK(env->close(env, 0));
-	await(child(truncate_child, &fd), SIGKILL);
-	env_open(DB_RECOVER);
-	check(3 * RSIZE);
-	close_and_verify();
+static void
+case_redo(void)
+{
+	truncate_and_die(RSIZE + 2, RSIZE + 2);
 }
 
 static void
@@ -731,6 +757,7 @@ main(int argc, char *argv[])
 		{ "rollback", case_rollback },
 		{ "hole", case_hole },
 		{ "kill", case_kill },
+		{ "redo", case_redo },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
