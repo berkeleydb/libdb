@@ -920,6 +920,30 @@ typedef volatile unsigned char tsl_t;
  */
 #ifndef	MUTEX_PAUSE
 #define	MUTEX_PAUSE
+#define	MUTEX_BACKOFF_MAX	1
+#endif
+
+/*
+ * The most MUTEX_PAUSEs between two looks at a busy test-and-set mutex.  Each
+ * look takes the mutex's cache line away from the thread that has to release
+ * it, so a waiter doubles its pauses up to this limit.  The pauses count
+ * against the spin limit: a waiter that spins longer than before keeps the CPU
+ * from the mutex's owner when there are more threads than CPUs.  Without a
+ * pause instruction there is nothing to wait with, so look every time.
+ */
+#ifndef	MUTEX_BACKOFF_MAX
+#define	MUTEX_BACKOFF_MAX	1024
+#endif
+
+/*
+ * The same for exclusive waits on the lock table's mutexes.  A few threads that
+ * wait for each other's locks take these often and hold them briefly, and
+ * longer pauses cost them more than the extra looks do.
+ */
+#if MUTEX_BACKOFF_MAX > 256
+#define	MUTEX_BACKOFF_LOCK_MAX	256
+#else
+#define	MUTEX_BACKOFF_LOCK_MAX	MUTEX_BACKOFF_MAX
 #endif
 
 /*
@@ -1014,9 +1038,9 @@ struct __db_mutex_t { /* SHARED */	/* Mutex. */
 
 	db_mutex_t mutex_next_link;	/* Linked list of free mutexes. */
 
-#ifdef HAVE_STATISTICS
 	int	  alloc_id;		/* Allocation ID. */
 
+#ifdef HAVE_STATISTICS
 	u_int32_t mutex_set_wait;	/* Granted after wait. */
 	u_int32_t mutex_set_nowait;	/* Granted without waiting. */
 #ifdef HAVE_SHARED_LATCHES

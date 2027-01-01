@@ -1093,13 +1093,18 @@ __log_flush_int(dblp, lsnp, release)
 	if (release && lp->in_flush != 0 && __log_group_commit_enabled()) {
 		if ((commit = SH_TAILQ_FIRST(
 		    &lp->free_commits, __db_commit)) == NULL) {
-			if ((ret = __env_alloc(&dblp->reginfo,
-			    sizeof(struct __db_commit), &commit)) != 0)
+			LOG_ALLOC_LOCK(env);
+			ret = __env_alloc(&dblp->reginfo,
+			    sizeof(struct __db_commit), &commit);
+			LOG_ALLOC_UNLOCK(env);
+			if (ret != 0)
 				goto flush;
 			memset(commit, 0, sizeof(*commit));
 			if ((ret = __mutex_alloc(env, MTX_TXN_COMMIT,
 			    DB_MUTEX_SELF_BLOCK, &commit->mtx_txnwait)) != 0) {
+				LOG_ALLOC_LOCK(env);
 				__env_alloc_free(&dblp->reginfo, commit);
+				LOG_ALLOC_UNLOCK(env);
 				return (ret);
 			}
 			MUTEX_LOCK(env, commit->mtx_txnwait);

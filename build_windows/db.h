@@ -74,9 +74,9 @@ extern "C" {
  * level.  Use this to identify the community fork; use the MAJOR/MINOR/PATCH
  * triplet for format/ABI compatibility decisions.
  */
-#define	DB_CALVER	"2026.12.26"
-#define	DB_VERSION_STRING	"libdb 2026.12.26 (December 29, 2026)"
-#define	DB_VERSION_FULL_STRING	"libdb 2026.12.26 (December 29, 2026)"
+#define	DB_CALVER	"2027.01.01"
+#define	DB_VERSION_STRING	"libdb 2027.01.01 (January 1, 2027)"
+#define	DB_VERSION_FULL_STRING	"libdb 2027.01.01 (January 1, 2027)"
 
 /*
  * !!!
@@ -2196,9 +2196,9 @@ struct __dbc {
 	 *
 	 * "part" is the index of the DB handle cursor-queue partition this
 	 * cursor belongs to (DB->cq_parts[part]).  It is assigned when the
-	 * cursor is allocated and never changes, so the cursor is returned to
-	 * the same partition when freed -- even if it is closed by a different
-	 * thread than allocated it.
+	 * cursor is allocated and doesn't depend on the thread that uses or
+	 * closes the cursor.  Only __dbc_idup() changes it, to put a new copy
+	 * in the partition of the cursor it was made from.
 	 *
 	 * !!!
 	 * Explicit representations of structures from queue.h.

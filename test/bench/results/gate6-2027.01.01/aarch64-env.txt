@@ -1,0 +1,18 @@
+CPU(s):                                  64
+On-line CPU(s) list:                     0-63
+Model name:                              Neoverse-V1
+Socket(s):                               1
+L3 cache:                                32 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-63
+Mem:             125           1         123           0           1         124
+/dev/nvme0n1     1.8T   13G  1.8T   1% /data1
+/dev/nvme1n1     1.8T   13G  1.8T   1% /data2
+/sys/class/nvme/nvme0 node 0
+/sys/class/nvme/nvme1 node 0
+/sys/class/nvme/nvme2 node 0
+gov= no_turbo= smt=notimplemented
+            615767      cycles                                                             
+node distances:
+node   0 
+  0:  10 

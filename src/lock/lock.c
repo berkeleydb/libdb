@@ -21,6 +21,10 @@ static int __lock_allocobj __P((DB_LOCKTAB *, u_int32_t));
 static int __lock_alloclock __P((DB_LOCKTAB *, u_int32_t));
 static int  __lock_freelock __P((DB_LOCKTAB *,
 		struct __db_lock *, DB_LOCKER *, u_int32_t));
+static int  __lock_freeobj __P((DB_LOCKTAB *, DB_LOCKOBJ *, int *));
+static int  __lock_simarker __P((DB_LOCKOBJ *, struct __db_lock *));
+static void __lock_siunlink
+		__P((DB_LOCKTAB *, DB_LOCKOBJ *, struct __db_lock *));
 static int  __lock_getobj
 		__P((DB_LOCKTAB *, const DBT *, u_int32_t, int, DB_LOCKOBJ **));
 static int __lock_get_api __P((ENV *,
@@ -167,9 +171,7 @@ __lock_vec_api(env, lid, flags, list, nlist, elistp)
  *	nothing, and the marker population -- plus the TXN_DETAIL each marker
  *	pins through si_ref -- grows with the TRANSACTION count until the txn
  *	region cannot allocate another detail (BDB4525).  Coalescing bounds the
- *	population by the number of lock OBJECTS instead, which is the ceiling
- *	SI_CLEANUP_TRIGGER_DIV already advertises to the operator via
- *	DB_ENV->lock_stat_print.  It makes the documented bound TRUE.
+ *	population by the number of lock OBJECTS instead.
  *
  *	MEMORY ORDERING.  status, visible_lsn and flags are read without
  *	TXN_SYSTEM_LOCK, exactly as the existing status and COMMITLSN reads in
@@ -197,12 +199,55 @@ __lock_si_coalescible(env, lp)
 }
 
 /*
+ * __lock_simarker --
+ *	Return if a lock is on its object's list of SIREAD markers.  The mode
+ *	does not say: an application may call DB_ENV->lock_get with
+ *	DB_LOCK_SIREAD, and that lock is an ordinary holder.  The caller must
+ *	hold the object's partition mutex.
+ */
+static int
+__lock_simarker(obj, lockp)
+	DB_LOCKOBJ *obj;
+	struct __db_lock *lockp;
+{
+	struct __db_lock *lp;
+
+	SH_TAILQ_FOREACH(lp, &obj->sireaders, links, __db_lock)
+		if (lp == lockp)
+			return (1);
+	return (0);
+}
+
+/*
+ * __lock_siunlink --
+ *	Take a SIREAD marker off its object's list, and take the object off its
+ *	partition's list of objects with markers if that was the last one.  The
+ *	caller must hold the object's partition mutex.
+ */
+static void
+__lock_siunlink(lt, obj, lp)
+	DB_LOCKTAB *lt;
+	DB_LOCKOBJ *obj;
+	struct __db_lock *lp;
+{
+	DB_LOCKREGION *region;
+
+	region = lt->reginfo.primary;
+
+	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+	if (SH_TAILQ_FIRST(&obj->sireaders, __db_lock) == NULL)
+		SH_TAILQ_REMOVE(&SI_OBJS(lt, LOCK_PART(region, obj->indx)),
+		    obj, si_links, __db_lockobj);
+}
+
+/*
  * __lock_siclean_obj --
  *	Garbage-collect SSI snapshot-read (SIREAD) locks on one object whose
  *	owning transactions have committed and whose snapshots are no longer
  *	visible to any active reader (old_lsnp == oldest active read LSN), plus
- *	the redundant duplicates identified by __lock_si_coalescible.
- *	The caller must hold the object's partition mutex.
+ *	the redundant duplicates identified by __lock_si_coalescible.  Frees the
+ *	object too if that leaves it unused, so the caller must not touch it
+ *	afterwards.  The caller must hold the object's partition mutex.
  */
 static int
 __lock_siclean_obj(env, obj, old_lsnp)
@@ -213,10 +258,9 @@ __lock_siclean_obj(env, obj, old_lsnp)
 	DB_LOCKTAB *lt;
 	DB_LOCKER *sh_locker;
 	struct __db_lock *keep, *lp, *next_lock;
-	int ret;
+	int freed, ret;
 
 	lt = env->lk_handle;
-	ret = 0;
 
 	/*
 	 * Pass 1: elect the survivor among the interchangeable markers (see
@@ -286,7 +330,7 @@ __lock_siclean_obj(env, obj, old_lsnp)
 		} else if (LOG_COMPARE(&LOCK_COMMITLSN(env, lp), old_lsnp) > 0)
 			continue;
 
-reclaim:	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+reclaim:	__lock_siunlink(lt, obj, lp);
 		sh_locker = LOCK_HOLDER(env, lp);
 		if (atomic_read_relaxed(&((DB_LOCKREGION *)lt->reginfo.primary)->nsireaders) > 0)
 			(void)atomic_dec(env,
@@ -327,18 +371,52 @@ reclaim:	SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
 			sh_locker->nlocks--;
 		if ((ret = __lock_freelock(lt, lp, sh_locker,
 		    DB_LOCK_FREE)) != 0)
-			break;
+			return (ret);
 	}
 
-	return (ret);
+	return (__lock_freeobj(lt, obj, &freed));
+}
+
+/*
+ * __lock_sitrigger --
+ *	Set the marker count at which txn_begin sweeps next: the present count
+ *	plus SI_SWEEP_INTERVAL, or less if the configured maximums are small.
+ *	With lower_only, never raise it: only a sweep may do that, or frequent
+ *	callers would put the next sweep off for ever.  Needs no mutex; the
+ *	trigger is a hint and the next sweep sets it again.
+ *
+ * PUBLIC: void __lock_sitrigger __P((DB_LOCKREGION *, int));
+ */
+void
+__lock_sitrigger(region, lower_only)
+	DB_LOCKREGION *region;
+	int lower_only;
+{
+	atomic_value_t trigger;
+	u_int32_t max, n;
+
+	/* Each marker takes one of each of these, so leave most of them free. */
+	n = SI_SWEEP_INTERVAL;
+	if ((max = region->stat.st_maxlocks) != 0 && max / 4 < n)
+		n = max / 4;
+	if ((max = region->stat.st_maxlockers) != 0 && max / 4 < n)
+		n = max / 4;
+	if ((max = region->stat.st_maxobjects) != 0 && max / 4 < n)
+		n = max / 4;
+
+	trigger = atomic_read_relaxed(&region->nsireaders) + (atomic_value_t)n;
+	if (!lower_only || trigger < atomic_read_relaxed(&region->si_trigger))
+		__os_atomic_store(&region->si_trigger, trigger);
 }
 
 /*
  * __lock_sicleanup --
- *	Sweep all objects and garbage-collect SIREAD locks that are no longer
- *	needed for serializable-snapshot conflict detection.  The oldest active
- *	read LSN is computed once up front (before any partition mutex is held,
- *	since __txn_oldest_reader takes the txn system lock).
+ *	Garbage-collect SIREAD locks that are no longer needed for
+ *	serializable-snapshot conflict detection.  Visits only the objects that
+ *	have markers, so the cost does not depend on the size of the lock table.
+ *	The oldest active read LSN is computed once up front (before any
+ *	partition mutex is held, since __txn_oldest_reader takes the txn system
+ *	lock).
  *
  * PUBLIC: int __lock_sicleanup __P((ENV *));
  */
@@ -359,22 +437,30 @@ __lock_sicleanup(env)
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
 
+	/* Keep other threads from starting a sweep while this one runs. */
+	__lock_sitrigger(region, 0);
+
 	if ((ret = __txn_oldest_reader(env, &old_lsn)) != 0)
 		return (ret);
 
-	for (i = 0; i < region->object_t_size; i++) {
-		OBJECT_LOCK_NDX(lt, region, i);
-		for (obj = SH_TAILQ_FIRST(&lt->obj_tab[i], __db_lockobj);
+	/* With one partition the region mutex protects the object lists. */
+	LOCK_SYSTEM_LOCK(lt, region);
+	for (i = 0; i < region->part_t_size; i++) {
+		MUTEX_LOCK_PARTITION(lt, region, i);
+		for (obj = SH_TAILQ_FIRST(&SI_OBJS(lt, i), __db_lockobj);
 		    obj != NULL; obj = next_obj) {
-			next_obj = SH_TAILQ_NEXT(obj, links, __db_lockobj);
+			next_obj = SH_TAILQ_NEXT(obj, si_links, __db_lockobj);
 			if ((ret =
 			    __lock_siclean_obj(env, obj, &old_lsn)) != 0) {
-				OBJECT_UNLOCK(lt, region, i);
+				MUTEX_UNLOCK_PARTITION(lt, region, i);
+				LOCK_SYSTEM_UNLOCK(lt, region);
 				return (ret);
 			}
 		}
-		OBJECT_UNLOCK(lt, region, i);
+		MUTEX_UNLOCK_PARTITION(lt, region, i);
 	}
+	LOCK_SYSTEM_UNLOCK(lt, region);
+	__lock_sitrigger(region, 0);
 
 	/*
 	 * Reclaim committed-reader lockers whose last marker was just removed
@@ -419,60 +505,86 @@ __lock_sicommit(env, sh_locker, is_commit)
 	DB_LOCKREGION *region;
 	DB_LOCKOBJ *obj;
 	struct __db_lock *lp, *next_lock;
-	int detached, ret;
+	u_int32_t ndx;
+	int detached, dropped, freed, ret;
 
 	if (!LOCKING_ON(env) || sh_locker == NULL)
 		return (0);
 
 	lt = env->lk_handle;
 	region = lt->reginfo.primary;
-	detached = ret = 0;
+	detached = dropped = ret = 0;
 
 	/*
 	 * The locker's heldby list and flags (nlocks, DB_LOCKER_FREED, si_ref
-	 * on the detail) are protected by LOCK_LOCKERS -- the same latch the
-	 * deadlock detector holds when it reads locker flags -- while the
+	 * on the detail) are protected by the locker's stripe -- the deadlock
+	 * detector holds every stripe when it reads locker flags -- while the
 	 * object's sireaders list needs the object partition mutex.
 	 * LOCK_SYSTEM_LOCK alone does NOT serialize either when the lock table
 	 * is partitioned (it is then a no-op), so touching these lists under
 	 * LOCK_SYSTEM_LOCK only, as before, raced the deadlock detector and
 	 * concurrent lock_get/put -- a use-after-free of SIREAD markers.
-	 * Hold LOCK_LOCKERS across the walk and nest OBJECT_LOCK inside it for
-	 * the sireaders op (LOCK_LOCKERS -> object is the order the deadlock
-	 * detector also uses).
+	 * Hold the stripe across the walk and nest OBJECT_LOCK inside it for
+	 * the sireaders op (stripe -> object is the order the deadlock detector
+	 * also uses).
 	 */
 	LOCK_SYSTEM_LOCK(lt, region);
-	LOCK_LOCKERS(env, region);
+	LOCK_LOCKER_WRITE(env, region, sh_locker->id);
 	for (lp = SH_LIST_FIRST(&sh_locker->heldby, __db_lock);
 	    lp != NULL; lp = next_lock) {
 		next_lock = SH_LIST_NEXT(lp, locker_links, __db_lock);
 		if (lp->mode != DB_LOCK_SIREAD)
 			continue;
 		obj = (DB_LOCKOBJ *)SH_OFF_TO_PTR(lp, lp->obj, DB_LOCKOBJ);
-		/* Detach from the locker so normal release leaves it alone. */
-		SH_LIST_REMOVE(lp, locker_links, __db_lock);
 		if (is_commit) {
-			/* Marker persists on the object's sireaders list. */
+			/*
+			 * Detach from the locker so normal release leaves it
+			 * alone.  Marker persists on the object's sireaders
+			 * list.
+			 */
+			SH_LIST_REMOVE(lp, locker_links, __db_lock);
 			detached++;
 			continue;
 		}
 		/* Abort: drop the marker entirely. */
-		OBJECT_LOCK_NDX(lt, region, obj->indx);
-		SH_TAILQ_REMOVE(&obj->sireaders, lp, links, __db_lock);
+		ndx = obj->indx;
+		OBJECT_LOCK_NDX(lt, region, ndx);
+		if (!__lock_simarker(obj, lp)) {
+			/* An application's lock; normal release frees it. */
+			OBJECT_UNLOCK(lt, region, ndx);
+			continue;
+		}
+		SH_LIST_REMOVE(lp, locker_links, __db_lock);
+		__lock_siunlink(lt, obj, lp);
 		if (atomic_read_relaxed(&region->nsireaders) > 0)
 			(void)atomic_dec(env, &region->nsireaders);
 		if (sh_locker->td_off != INVALID_ROFF)
 			(void)atomic_dec(env, &LOCKER_TD(env, sh_locker)->si_ref);
 		sh_locker->nlocks--;
-		ret = __lock_freelock(lt, lp, sh_locker, DB_LOCK_FREE);
-		OBJECT_UNLOCK(lt, region, obj->indx);
+		dropped = 1;
+		/*
+		 * Freeing the object cannot need the region mutex, which must
+		 * not be taken under LOCK_LOCKERS: a marker's object is a page
+		 * lock, and its name is stored in the object itself.
+		 */
+		if ((ret = __lock_freelock(lt,
+		    lp, sh_locker, DB_LOCK_FREE)) == 0)
+			ret = __lock_freeobj(lt, obj, &freed);
+		OBJECT_UNLOCK(lt, region, ndx);
 		if (ret != 0)
 			break;
 	}
 	if (is_commit && detached > 0)
 		F_SET(sh_locker, DB_LOCKER_FREED);
-	UNLOCK_LOCKERS(env, region);
+	UNLOCK_LOCKER_WRITE(env, region, sh_locker->id);
 	LOCK_SYSTEM_UNLOCK(lt, region);
+
+	/*
+	 * The last sweep may have allowed for these markers.  Without this, a
+	 * large scan that aborts would leave the trigger far above the count.
+	 */
+	if (dropped)
+		__lock_sitrigger(region, 1);
 
 	return (ret);
 }
@@ -1688,6 +1800,10 @@ upgrade:	lp = R_ADDR(&lt->reginfo, lock->off);
 	case GRANT:
 		newl->status = DB_LSTAT_HELD;
 		if (safe_si && lock_mode == DB_LOCK_SIREAD) {
+			if (SH_TAILQ_FIRST(
+			    &sh_obj->sireaders, __db_lock) == NULL)
+				SH_TAILQ_INSERT_TAIL(
+				    &SI_OBJS(lt, part_id), sh_obj, si_links);
 			SH_TAILQ_INSERT_TAIL(&sh_obj->sireaders, newl, links);
 			/*
 			 * Count the detail reference this marker holds, symmetric
@@ -2185,7 +2301,6 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 	DB_LOCKOBJ *sh_obj;
 	DB_LOCKREGION *region;
 	ENV *env;
-	u_int32_t part_id;
 	int ret, state_changed;
 
 	COMPQUIET(env, NULL);
@@ -2249,9 +2364,9 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		 * use-after-free for anyone walking it.  Remove from the list
 		 * the lock is actually on.
 		 */
-		if (lockp->mode == DB_LOCK_SIREAD)
-			SH_TAILQ_REMOVE(&sh_obj->sireaders,
-			    lockp, links, __db_lock);
+		if (lockp->mode == DB_LOCK_SIREAD &&
+		    __lock_simarker(sh_obj, lockp))
+			__lock_siunlink(lt, sh_obj, lockp);
 		else
 			SH_TAILQ_REMOVE(&sh_obj->holders,
 			    lockp, links, __db_lock);
@@ -2264,34 +2379,8 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		    sh_obj, &state_changed, flags)) != 0)
 			return (ret);
 
-	/*
-	 * Check if object should be reclaimed.  It must have no holders, no
-	 * waiters, AND no SSI SIREAD markers -- persisted markers live on the
-	 * sireaders list and still reference this object; freeing it out from
-	 * under them corrupts the list and crashes any concurrent walker
-	 * (a WRITE acquirer scanning sireaders, or the marker GC).
-	 */
-	if (SH_TAILQ_FIRST(&sh_obj->holders, __db_lock) == NULL &&
-	    SH_TAILQ_FIRST(&sh_obj->waiters, __db_lock) == NULL &&
-	    SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) == NULL) {
-		part_id = LOCK_PART(region, obj_ndx);
-		SH_TAILQ_REMOVE(
-		    &lt->obj_tab[obj_ndx], sh_obj, links, __db_lockobj);
-		if (sh_obj->lockobj.size > sizeof(sh_obj->objdata)) {
-			if (region->part_t_size != 1)
-				LOCK_REGION_LOCK(env);
-			__env_alloc_free(&lt->reginfo,
-			    SH_DBT_PTR(&sh_obj->lockobj));
-			if (region->part_t_size != 1)
-				LOCK_REGION_UNLOCK(env);
-		}
-		SH_TAILQ_INSERT_HEAD(
-		    &FREE_OBJS(lt, part_id), sh_obj, links, __db_lockobj);
-		sh_obj->generation++;
-		STAT(lt->part_array[part_id].part_stat.st_nobjects--);
-		STAT(lt->obj_stat[obj_ndx].st_nobjects--);
-		state_changed = 1;
-	}
+	if ((ret = __lock_freeobj(lt, sh_obj, &state_changed)) != 0)
+		return (ret);
 
 	/* Free lock. */
 	if (LF_ISSET(DB_LOCK_UNLINK | DB_LOCK_FREE))
@@ -2306,6 +2395,53 @@ __lock_put_internal(lt, lockp, obj_ndx, flags)
 		region->need_dd = 1;
 
 	return (ret);
+}
+
+/*
+ * __lock_freeobj --
+ *	Return a lock object to its partition's free list if nothing refers to
+ *	it: no holders, no waiters, and no SIREAD markers.  Persisted markers
+ *	live on the sireaders list and still reference the object; freeing it
+ *	out from under them corrupts the list and crashes any concurrent walker
+ *	(a WRITE acquirer scanning sireaders, or the marker GC).  Sets *freedp
+ *	if the object was freed.  The caller must hold the object's partition
+ *	mutex.
+ */
+static int
+__lock_freeobj(lt, sh_obj, freedp)
+	DB_LOCKTAB *lt;
+	DB_LOCKOBJ *sh_obj;
+	int *freedp;
+{
+	DB_LOCKREGION *region;
+	ENV *env;
+	u_int32_t ndx, part_id;
+
+	env = lt->env;
+	region = lt->reginfo.primary;
+
+	if (SH_TAILQ_FIRST(&sh_obj->holders, __db_lock) != NULL ||
+	    SH_TAILQ_FIRST(&sh_obj->waiters, __db_lock) != NULL ||
+	    SH_TAILQ_FIRST(&sh_obj->sireaders, __db_lock) != NULL)
+		return (0);
+
+	ndx = sh_obj->indx;
+	part_id = LOCK_PART(region, ndx);
+	SH_TAILQ_REMOVE(&lt->obj_tab[ndx], sh_obj, links, __db_lockobj);
+	if (sh_obj->lockobj.size > sizeof(sh_obj->objdata)) {
+		if (region->part_t_size != 1)
+			LOCK_REGION_LOCK(env);
+		__env_alloc_free(&lt->reginfo, SH_DBT_PTR(&sh_obj->lockobj));
+		if (region->part_t_size != 1)
+			LOCK_REGION_UNLOCK(env);
+	}
+	SH_TAILQ_INSERT_HEAD(&FREE_OBJS(lt, part_id),
+	    sh_obj, links, __db_lockobj);
+	sh_obj->generation++;
+	STAT(lt->part_array[part_id].part_stat.st_nobjects--);
+	STAT(lt->obj_stat[ndx].st_nobjects--);
+	*freedp = 1;
+	return (0);
 }
 
 /*

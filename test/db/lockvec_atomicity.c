@@ -34,15 +34,9 @@
  *     probe acquires A *while the worker is still inside lock_vec*
  *     (during_vec == 1) -> the vector is observably NOT atomic across its
  *     elements.  THIS IS THE EXPECTED PASS.
- *   HOOK NOT ARMED (-DLOCKVEC_NO_HOOK, the sabotage build): there is no
- *     yield, so the real inter-element window is microseconds and the probe
- *     cannot catch it -- it only gets A AFTER the vector returns
- *     (during_vec == 0).  Scenario 1 then FAILS.  That failure is the teeth:
- *     it proves the normal PASS depends on actually catching the inter-element
- *     gap (via the hook) and is not an artifact of timing -- a future change
- *     that held a lock across the whole vector would likewise be caught,
- *     because the probe could no longer acquire A mid-vector even with the
- *     hook armed.
+ *   HOOK NOT ARMED (-DLOCKVEC_NO_HOOK): the real inter-element window is
+ *     microseconds.  Whether the probe catches it depends on timing, and
+ *     either answer agrees with the contract, so this build only reports it.
  *
  * Scenario 2 (coupling, unconditional): the worker submits the [GET C, PUT A]
  * couple __db_lget uses and the probe confirms A is HELD until the vector ends,
@@ -64,6 +58,9 @@
 
 /* DB_TEST_LOCKVEC_GAP comes from db_int.h (src/dbinc/db_int.in). */
 #define	LOCKVEC_GAP_SLOT	DB_TEST_LOCKVEC_GAP
+
+/* The hook sleeps 50 ms and a sleep never ends early, so 25 means it fired. */
+#define	HOOK_MIN_MS		25
 
 static int failures = 0;
 static int checks = 0;
@@ -90,6 +87,7 @@ struct work {
 	int		coupling;	/* 0 = scenario 1, 1 = scenario 2 */
 	volatile int	vec_done;	/* set after lock_vec returns */
 	int		vec_ret;
+	double		vec_ms;		/* how long lock_vec took */
 	DB_LOCK		got_c;
 };
 
@@ -112,6 +110,7 @@ worker(void *arg)
 	struct work *w = arg;
 	DB_LOCKREQ req[2];
 	DBT obj_a, obj_c;
+	struct timespec t0, t1;
 
 	mkobj(&obj_a, OBJ_A);
 	mkobj(&obj_c, OBJ_C);
@@ -136,8 +135,12 @@ worker(void *arg)
 	/* Arm the between-elements yield for this thread's calls. */
 	(void)pthread_barrier_wait(&bar);
 
+	(void)clock_gettime(CLOCK_MONOTONIC, &t0);
 	w->vec_ret = dbenv->lock_vec(dbenv, w->locker, 0, req, 2, NULL);
 	w->vec_done = 1;
+	(void)clock_gettime(CLOCK_MONOTONIC, &t1);
+	w->vec_ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3;
+	w->vec_ms += (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
 	if (w->vec_ret == 0)
 		w->got_c = req[w->coupling ? 0 : 1].lock;
 	return (NULL);
@@ -205,9 +208,8 @@ run_scenario(int coupling, int no_hook)
 	}
 
 	/*
-	 * Arm the inter-element gap yield, env-wide, for the duration -- unless
-	 * this is the sabotage build, which omits it to show the test depends on
-	 * the hook to catch the real (microsecond) inter-element window.
+	 * Arm the inter-element gap yield, env-wide, for the duration, unless
+	 * this is the build that reports how often the bare window is caught.
 	 */
 #ifndef LOCKVEC_NO_HOOK
 	dbenv->env->test_abort = LOCKVEC_GAP_SLOT;
@@ -227,6 +229,12 @@ run_scenario(int coupling, int no_hook)
 	/* Disarm the hook now that the worker is done. */
 	dbenv->env->test_abort = 0;
 
+	/* The probe can catch the bare window too, so check the hook itself. */
+	if (!no_hook)
+		CHECK(w.vec_ms >= HOOK_MIN_MS,
+		    "the gap hook did not fire: the vector took %.3f ms",
+		    w.vec_ms);
+
 	if (coupling) {
 		/*
 		 * Lock coupling: A stays held until the vector completes, so
@@ -241,20 +249,13 @@ run_scenario(int coupling, int no_hook)
 		    got_a ? "" : " (A never acquired)");
 	} else if (no_hook) {
 		/*
-		 * Sabotage: the gap hook is not armed, so the real inter-element
-		 * window is microseconds and the probe cannot catch it; it gets A
-		 * only AFTER the vector returns (during_vec == 0).  If during_vec
-		 * were 1 here the "observation" would be luck, and the normal
-		 * PASS would have no teeth.
+		 * The gap hook is not armed.  Whether the probe catches the bare
+		 * window depends on timing, and both answers are allowed: the
+		 * vector is not atomic.  Only report it.
 		 */
-		CHECK(got_a && !during_vec,
-		    "NO_HOOK [PUT A, GET C]: without the gap hook the probe should"
-		    " NOT catch A mid-vector, but A was %s during the vector"
-		    " (got_a=%d during_vec=%d)",
-		    during_vec ? "FREE" : "HELD", got_a, during_vec);
+		CHECK(got_a, "NO_HOOK [PUT A, GET C]: A was never acquired");
 		printf("  scenario 1 (NO_HOOK): A %s during vector "
-		    "(expected HELD -- gap not observable without the hook)\n",
-		    during_vec ? "FREE" : "HELD");
+		    "(either is allowed)\n", during_vec ? "FREE" : "HELD");
 	} else {
 		/*
 		 * Default: the gap hook yields after element 0 (PUT A), so the

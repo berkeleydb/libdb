@@ -1,0 +1,25 @@
+CPU(s):                                  128
+On-line CPU(s) list:                     0-63
+Model name:                              Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+Socket(s):                               2
+CPU(s) scaling MHz:                      30%
+L3 cache:                                108 MiB (2 instances)
+NUMA node(s):                            2
+NUMA node0 CPU(s):                       0-31
+NUMA node1 CPU(s):                       32-63
+Mem:             251           3         248           0           1         248
+/dev/nvme0n1     1.8T   13G  1.8T   1% /data1
+/dev/nvme2n1     1.8T   13G  1.8T   1% /data2
+/dev/nvme1n1     1.8T   13G  1.8T   1% /data3
+/dev/nvme3n1     1.8T   13G  1.8T   1% /data4
+/sys/class/nvme/nvme0 node 0
+/sys/class/nvme/nvme1 node 0
+/sys/class/nvme/nvme2 node 1
+/sys/class/nvme/nvme3 node 1
+/sys/class/nvme/nvme4 node 1
+gov=performance no_turbo=1 smt=off
+            707563      cycles                                                             
+node distances:
+node   0   1 
+  0:  10  20 
+  1:  20  10 

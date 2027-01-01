@@ -452,7 +452,7 @@ All are measurement-only (an instrumented build or existing counters); none chan
 
 ## Alternatives considered
 
-- **Lower `tas_spins`** — measured and rejected (RFC 0008 Risk 4: default best at t=8; P9 retracted). Not proposed.
+- **Lower `tas_spins`** — measured and rejected at t=8 (RFC 0008 Risk 4; P9 retracted). That does not hold at 16 threads and more, where a waiter's repeated looks at the mutex slow every handoff. The waiter now backs off between looks instead (`MUTEX_BACKOFF_MAX`), and the spin limit is unchanged.
 - **Pure pthreads instead of hybrid** — `.agent/notes/scaling-findings.md` measured hybrid 30–64% slower on a 24-thread box *before* U6b made hybrid the default. That predates P1/P4/P12/P13 and was a different mutex mix; **[UNSURE]** whether it still holds. A one-binary A/B is impossible (configure-time), so it needs two builds with the env directory held constant. Worth one E-series run; not proposed as a change.
 - **More lock partitions / more mpool buckets** — both already measured uncontended.
 - **Reserve-then-copy log** — disqualified by RFC 0008 for multi-process.

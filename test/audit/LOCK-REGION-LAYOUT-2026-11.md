@@ -19,6 +19,7 @@ layout moves without the `REGION-SIG-CHANGE-INTENDED` escape token.
 | 32-bit fix | `553b649a1` | G19: the stripe pad was hand-written `pad[24]`; made it **computed** from the field list so ILP32 (24-byte fields) stops failing the one-cache-line assertion | (unchanged on LP64) |
 | v2026.10.6 | `4a4cff4d9` | RFC 0015 S3/S4/M5/S7 scalability + aarch64 mutex; region layout touched again | `0xe7904e69` \u2192 `0x56a06689` |
 | master today | `e1fe5c2c4` | (further field moves since .6) | **`0xe67a9de8`** |
+| after v2026.12.26 | SIREAD object list | `si_objs` in `DB_LOCKPART` and `si_links` in `DB_LOCKOBJ`, so that the marker sweep visits only objects that have markers | changes; platform values are in the release's upgrade note |
 
 Two breaks in two consecutive regular releases (.5 and .6), plus a 32-bit
 pad fix in between. That is exactly the "nibbled to death by ducks" pattern
@@ -37,9 +38,9 @@ DB_CACHE_LINE_BYTES       64
 LOCK_LOCKER_STRIPES       64
 sizeof(DB_LOCKERSTRIPE)   64      (exactly one cache line, asserted at build)
 sizeof(DB_LOCKREGION)     5064
-sizeof(DB_LOCKPART)       88
+sizeof(DB_LOCKPART)       104     (88 before the SIREAD object list)
 sizeof(struct __db_lock)  80
-sizeof(DB_LOCKOBJ)        136
+sizeof(DB_LOCKOBJ)        152     (136 before the SIREAD object list)
 sizeof(DB_LOCKER)         176
 region signature          0xe67a9de8
 ```

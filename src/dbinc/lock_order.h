@@ -39,17 +39,16 @@ extern "C" {
  *
  * The obvious model -- one rank per MTX_* alloc id -- CANNOT express A3, and
  * discovering that is the main correction this checker makes to the note.
- * The lock, txn and log "regions" are not three latches.  All three share the
- * env region latch, explicitly and by design:
+ * The lock and txn "regions" are not two latches.  Both share the env region
+ * latch, explicitly and by design (the log had it too, until it got its own):
  *
  *	lock_region.c:179  region->mtx_region = renv->mtx_regenv;
  *	txn_region.c:118   region->mtx_region = renv->mtx_regenv;
- *	log.c:224          lp->mtx_region     = renv->mtx_regenv;
  *
  * each with the comment "We share the region so we need the same mutex", and
  * mtx_regenv is allocated once as MTX_ENV_REGION (env_region.c:713).  Measured
- * on a live environment, LOCK_SYSTEM_LOCK, TXN_SYSTEM_LOCK and LOG_SYSTEM_LOCK
- * are all mutex index 2; mpool's region latch is a genuinely different one.
+ * on a live environment, LOCK_SYSTEM_LOCK and TXN_SYSTEM_LOCK are both mutex
+ * index 2; the log's and mpool's region latches are genuinely different ones.
  *
  * So a single alloc id would have to occupy several ranks at once, and A3's
  * drawn edges between "lock region", "txn region" and "log region" are edges
@@ -111,9 +110,8 @@ extern "C" {
  *   - as infop->mtx_alloc it is an ALLOCATOR latch, taken innermost
  *     (env_open.c:1122, and __env_alloc asserts it at env_alloc.c:219);
  *   - as LOCK_SYSTEM_LOCK it is outer, wrapping __lock_get_internal;
- *   - as TXN_SYSTEM_LOCK / LOG_SYSTEM_LOCK it sits in the middle, e.g. taken
- *     while mtx_filelist is held (dbreg.c:283 -> log_put.c:174) and while a
- *     lock partition is held (lock.c:1119).
+ *   - as TXN_SYSTEM_LOCK it sits in the middle, e.g. taken while a lock
+ *     partition is held (lock.c:1119).
  * Ranking it produced a false positive for every one of those legal paths.
  *
  * This is not a loss of teeth: the bug this checker was written to catch --

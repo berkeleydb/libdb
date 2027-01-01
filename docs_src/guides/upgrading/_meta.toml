@@ -9,6 +9,7 @@ order = [
   "moreinfo",
   "introduction",
   "upgrade_process",
+  "upgrade_2027_01_01",
   "upgrade_2026_12_26",
   "upgrade_2026_12_24",
   "upgrade_2026_12_21",

@@ -593,11 +593,11 @@ def _selfcheck():
 
 
 def _release_tags():
-    """CalVer fork release tags (v2026.*) newest-first, from git. Empty if git
+    """CalVer fork release tags (v20YY.*) newest-first, from git. Empty if git
     is unavailable (e.g. a source tarball build) -- build_site then falls back
     to the notes table's own order so the page is still produced."""
     try:
-        out = subprocess.run(["git", "-C", str(REPO), "tag", "--list", "v2026.*"],
+        out = subprocess.run(["git", "-C", str(REPO), "tag", "--list", "v20[0-9][0-9].*"],
                              capture_output=True, text=True, check=True).stdout
     except Exception:
         return []

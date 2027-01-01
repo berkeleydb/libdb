@@ -7,6 +7,7 @@ extern "C" {
 #endif
 
 int __lock_vec_pp __P((DB_ENV *, u_int32_t, u_int32_t, DB_LOCKREQ *, int, DB_LOCKREQ **));
+void __lock_sitrigger __P((DB_LOCKREGION *, int));
 int __lock_sicleanup __P((ENV *));
 int __lock_sicommit __P((ENV *, DB_LOCKER *, int));
 int __lock_vec __P((ENV *, DB_LOCKER *, u_int32_t, DB_LOCKREQ *, int, DB_LOCKREQ **));

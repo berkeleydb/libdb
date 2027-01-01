@@ -51,7 +51,12 @@
 
 #define	HOME		"TESTDIR_leak_si_mvcc_mtx"
 #define	ACCOUNTS	512
-#define	CYCLES		700
+/*
+ * The slots in use climb for about 800 cycles before they level off, and the
+ * check compares the peaks of the two halves, so the first half has to be well
+ * past that.
+ */
+#define	CYCLES		3000
 #define	VALUE_BYTES	256
 
 /*
@@ -64,6 +69,12 @@
  */
 #define	MAX_MVCC_MUTEXES	250
 #define	MAX_INUSE_OVER_BASE	400
+/*
+ * How much higher the second half's peak may be.  The peak of a sawtooth moves
+ * by a slot or two from one period to the next, while a leak of one slot for
+ * each transaction adds CYCLES / 2.
+ */
+#define	PEAK_SLACK		16
 
 static DB_ENV *env;
 static DB *accounts, *journal;
@@ -204,12 +215,8 @@ main(int argc, char *argv[])
 	env->set_errpfx(env, "leak_si_mvcc_mtx");
 	env->set_msgcall(env, message);
 	/*
-	 * Pin the lock partitions.  The default is 10 x ncpu, and st_objects,
-	 * which sets the SIREAD sweep trigger (txn.c, SI_CLEANUP_TRIGGER_DIV),
-	 * is at least 5 x partitions.  On a 32-CPU host that is 1600 objects:
-	 * the sawtooth is so tall that CYCLES / 2 does not reach its ceiling in the
-	 * first window, the late window does, and a bounded run looked like a
-	 * leak (#274).  40 partitions is what a 4-CPU CI runner gets.
+	 * Pin the lock partitions, so that the lock region is the same on every
+	 * host.  40 partitions is what a 4-CPU CI runner gets.
 	 */
 	if ((ret = env->set_lk_partitions(env, 40)) != 0)
 		fail("DB_ENV->set_lk_partitions", ret);
@@ -359,16 +366,16 @@ done:	printf("final mode=%s cycles=%d enomem=%d in_use=%lu->%lu (peak %lu) "
 	}
 	/*
 	 * The leak signature: the counts track the cycle count.  A plateau or
-	 * sawtooth has equal peaks in both halves of the run; a per-transaction
-	 * leak makes the second half's peak strictly larger.
+	 * sawtooth has nearly equal peaks in both halves of the run; a
+	 * per-transaction leak makes the second half's peak much larger.
 	 */
-	if (first_mvcc != 0 && second_mvcc > first_mvcc) {
+	if (first_mvcc != 0 && second_mvcc > first_mvcc + PEAK_SLACK) {
 		fprintf(stderr, "FAIL: peak \"txn mvcc\" mutexes rose from %lu "
 		    "(first half) to %lu (second half) -- reaped details still "
 		    "leak their mvcc_mtx\n", first_mvcc, second_mvcc);
 		ret = 1;
 	}
-	if (first_inuse != 0 && second_inuse > first_inuse) {
+	if (first_inuse != 0 && second_inuse > first_inuse + PEAK_SLACK) {
 		fprintf(stderr, "FAIL: peak mutex slots in use rose from %lu "
 		    "(first half) to %lu (second half)\n",
 		    (u_long)first_inuse, (u_long)second_inuse);

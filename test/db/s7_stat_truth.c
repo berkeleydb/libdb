@@ -21,12 +21,11 @@
  *     floor: N transactions create and free N lockers, so the total cannot be
  *     below N -- which a stripe-0 sample is, by ~63/64.
  *
- * (a) Three names for one mutex.  LOCK_REGION_LOCK, TXN_SYSTEM_LOCK and
- *     LOG_SYSTEM_LOCK all resolve to renv->mtx_regenv, so `db_stat -c`, `-t`
- *     and `-l` print one counter as "region locks" three times, and G13 and
- *     P12 each misread it once.  Each line must now say it is mtx_regenv and
- *     who shares it.  The label is derived from the mutex ids at runtime
- *     (__env_regenv_tag), so it cannot go stale when RFC 0015 M1 splits it.
+ * (a) Two names for one mutex.  LOCK_REGION_LOCK and TXN_SYSTEM_LOCK both
+ *     resolve to renv->mtx_regenv, so `db_stat -c` and `-t` print one counter
+ *     as "region locks" twice.  Each line must say it is mtx_regenv and who
+ *     shares it.  The log's latch is its own, so `-l` must not say that.  The
+ *     label is derived from the mutex ids at runtime (__env_regenv_tag).
  *
  * Single-threaded, so no stripe counter moves between the two reads compared.
  */
@@ -178,11 +177,12 @@ main(int argc, char *argv[])
 	}
 	for (i = 0; i < 3; i++) {
 		f = files[i];
+		/* The log has a latch of its own, so its line has no label. */
 		r = grep_line(f, "region locks that required waiting",
-		    "mtx_regenv, shared by lock txn log");
+		    i == 2 ? "mtx_regenv" : "mtx_regenv, shared by lock txn");
 		printf("  %s region-locks line labelled: %s\n", f,
-		    r == 1 ? "yes" : r == 2 ? "NO" : "line missing");
-		if (r != 1)
+		    r == 1 ? "yes" : r == 2 ? "no" : "line missing");
+		if (r != (i == 2 ? 2 : 1))
 			bad = 1;
 	}
 	r = grep_line(files[0], "locker allocations that required waiting",
@@ -205,7 +205,7 @@ main(int argc, char *argv[])
 		return (1);
 	}
 	printf("VERDICT s7_stat_truth PASS c_locker sums all %d stripes; "
-	    "-c/-t/-l name the shared mtx_regenv\n", LOCK_LOCKER_STRIPES);
+	    "-c/-t name the shared mtx_regenv, -l its own latch\n", LOCK_LOCKER_STRIPES);
 	return (0);
 #endif
 }

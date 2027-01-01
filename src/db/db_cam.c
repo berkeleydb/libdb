@@ -1392,6 +1392,24 @@ __dbc_idup(dbc_orig, dbcp, flags)
 	    dbc_orig->locker, &dbc_n)) != 0)
 		return (ret);
 
+	/*
+	 * If the original cursor was opened by another thread, move the new one
+	 * to the original's partition.  __dbc_cleanup() swaps their contents
+	 * under that partition's mutex.  This has to happen before the cursor
+	 * is positioned, see __db_walk_cursors().
+	 */
+	if (dbc_n->part != dbc_orig->part) {
+		CQ_LOCK(env, DB_CURSOR_PART(dbc_n));
+		TAILQ_REMOVE(
+		    &DB_CURSOR_PART(dbc_n)->active_queue, dbc_n, links);
+		CQ_UNLOCK(env, DB_CURSOR_PART(dbc_n));
+		dbc_n->part = dbc_orig->part;
+		CQ_LOCK(env, DB_CURSOR_PART(dbc_n));
+		TAILQ_INSERT_TAIL(
+		    &DB_CURSOR_PART(dbc_n)->active_queue, dbc_n, links);
+		CQ_UNLOCK(env, DB_CURSOR_PART(dbc_n));
+	}
+
 	/* Position the cursor if requested, acquiring the necessary locks. */
 	if (LF_ISSET(DB_POSITION)) {
 		int_n = dbc_n->internal;
@@ -3187,14 +3205,20 @@ __dbc_cleanup(dbc, dbc_n, failed)
 	 * cursors.
 	 */
 	if (!failed && ret == 0) {
-		MUTEX_LOCK(dbp->env, dbp->mutex);
+		/*
+		 * Hold the cursors' queue mutex, so that __db_walk_cursors()
+		 * adjusts each position exactly once.  __dbc_idup() put both
+		 * cursors in the same partition.
+		 */
+		DB_ASSERT(dbp->env, dbc->part == dbc_n->part);
+		CQ_LOCK(dbp->env, DB_CURSOR_PART(dbc));
 		if (opd != NULL)
 			opd->internal->pdbc = dbc;
 		if (internal->opd != NULL)
 			internal->opd->internal->pdbc = dbc_n;
 		dbc->internal = dbc_n->internal;
 		dbc_n->internal = internal;
-		MUTEX_UNLOCK(dbp->env, dbp->mutex);
+		CQ_UNLOCK(dbp->env, DB_CURSOR_PART(dbc));
 	}
 
 	/*
