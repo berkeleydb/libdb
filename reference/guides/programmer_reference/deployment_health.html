@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Deployment health: what to alarm on — Berkeley DB 2026.12.26</title>
+  <title>Deployment health: what to alarm on — Berkeley DB 2027.01.01</title>
   <style>
     :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
     * { box-sizing: border-box; }
@@ -37,7 +37,7 @@
 <body>
   <header class="site">
     <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
-    <span class="ver">Version 2026.12.26</span>
+    <span class="ver">Version 2027.01.01</span>
   </header>
   <nav class="crumbs"><a href="../../index.html">Home</a> / guides / programmer_reference</nav>
   <main>
@@ -95,7 +95,7 @@
 </ul>
 <p>Both populations are reclaimed, and both are <strong>bounded</strong> — but the healthy steady state is a <strong>sawtooth</strong>, not a flat line. Reclamation is triggered (at checkpoint, and for SIREAD markers when the live marker count passes a fraction of the lock-object table), so the population climbs, is swept, and climbs again. <strong>A sawtooth is health. A staircase is the problem.</strong></p>
 <p><span class="term">Retained snapshot transaction details</span> <code>DB_TXN_STAT.st_nsnapshot</code>, with <code>st_maxnsnapshot</code> as the high-water mark. <code>db_stat -t</code>: <strong><code>Snapshot txn details retained (MVCC/SSI)</code></strong>. This counts transaction details parked awaiting reclamation, from either cause above. It is reported against <code>st_maxtxns</code> because it consumes the same transaction-region and mutex-region slots that active transactions do. <strong>A value that rises monotonically across checkpoints is the signature to act on</strong>; a value that oscillates within a band is the expected shape.</p>
-<p><span class="term">Live SSI SIREAD markers</span> <code>db_stat -c</code>: <strong><code>SSI committed-reader SIREAD markers live</code></strong>. Reported against its sweep threshold rather than a configured maximum, because that threshold — a fraction of the allocated lock objects — <em>is</em> its bound. This is a deliberately approximate count maintained as a garbage-collection hint, so read it as a trend, not an exact population. Programmatically, track <code>st_nlockers</code> and <code>st_nsnapshot</code>, which move with it and are exact.</p>
+<p><span class="term">Live SSI SIREAD markers</span> <code>db_stat -c</code>: <strong><code>SSI committed-reader SIREAD markers live</code></strong>. Reported against the count at which the next sweep runs, which is what the last sweep had to leave plus at most 100. The percentage therefore climbs to 100 and drops back all the time, and says little by itself. Watch the first number: it stays low unless an older transaction is still open. This is a deliberately approximate count, so read it as a trend, not an exact population. Programmatically, track <code>st_nlockers</code> and <code>st_nsnapshot</code>, which move with it and are exact.</p>
 <h3 id="recommended-alarms-and-remedies">Recommended alarms and remedies</h3>
 <p>Sample every scrape interval (a minute is ample; these are cheap reads). Alarm on <strong>sustained</strong> values, not on single samples: the sawtooth means an instantaneous reading near a peak is normal.</p>
 <table>
@@ -128,9 +128,9 @@
 </tr>
 <tr>
 <td>Warning</td>
-<td>SIREAD markers sustained near or above 100% of the sweep threshold</td>
-<td>The marker sweep is not keeping up with the SSI read rate</td>
-<td>Increase the lock-object allocation (which raises the sweep threshold proportionally), or reduce the rate of serializable read-only transactions</td>
+<td>The number of live SIREAD markers rises across several intervals</td>
+<td>The sweep runs but may not free them: an older transaction is still open</td>
+<td>Find and end the long-lived transaction (see below)</td>
 </tr>
 <tr>
 <td>Warning</td>
@@ -150,7 +150,7 @@
   </main>
   <footer class="site">
     <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
-    <p>Berkeley DB 2026.12.26 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+    <p>Berkeley DB 2027.01.01 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
   </footer>
 </body>
 </html>

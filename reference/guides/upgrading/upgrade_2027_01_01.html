@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2027.01.01 — Berkeley DB 2027.01.01</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2027.01.01</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-20270101">Upgrading to libdb 2027.01.01</h2>
+<p>libdb 2027.01.01 is a regular release from <code>master</code>. It follows 2026.12.26.</p>
+<p><strong>The shared-memory region files must be re-created.</strong> Nothing else changes: databases and logs stay as they are, and so do the handle sizes, the compatibility level (2026.1) and the soname (<code>libdb-2026.1.so</code>). A program does not need to be recompiled or relinked.</p>
+<h3 id="what-you-must-do">What you must do</h3>
+<p>A process of this release refuses to join an environment that an older release created, and the other way round, with <code>DB_VERSION_MISMATCH</code>. To move an environment:</p>
+<ol type="1">
+<li>Shut down every process that uses it, including utilities such as <code>db_stat</code>.</li>
+<li>Run recovery with the <strong>old</strong> release (<code>db_recover</code>, or open with <code>DB_RECOVER</code>), or confirm that the environment was closed cleanly.</li>
+<li>Remove the region files with the old release (<code>DB_ENV-&gt;remove()</code>), but <strong>not</strong> the databases, the logs, or a <code>__db_keys</code> file.</li>
+<li>Open the environment with this release.</li>
+</ol>
+<h3 id="build-signatures">Build signatures</h3>
+<p>Values from <code>dist/env_sig_print.sh</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>2026.12.26</th>
+<th>2027.01.01</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Debian 12, gcc)</td>
+<td><code>0x65f477f8</code></td>
+<td><code>0xc99d9313</code></td>
+</tr>
+<tr>
+<td>Linux aarch64 (Debian 12, gcc)</td>
+<td><code>0x47b3b2d0</code></td>
+<td><code>0x7bfdcf1b</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64 (14.5, clang)</td>
+<td><code>0x71b97199</code></td>
+<td><code>0xa8655c0a</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0x71b97199</code></td>
+<td><code>0xa8655c0a</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li><strong>Writes to a <code>DB_MULTIVERSION</code> database made every later transaction in the environment slow</strong> (PR #309). It lasted until the regions were re-created. This affects 2026.09.6 and later, including the 2026.10.7 LTS line. The <code>DB_TXN_FREELIST</code> environment variable, which avoided it, is no longer read.</li>
+<li><strong>A read-only <code>DB_TXN_SERIALIZABLE</code> load could fail with <code>BDB4525 Unable to allocate memory for transaction detail</code></strong> (PR #314). It happened with the default limits, after <code>DB_ENV-&gt;lock_stat(DB_STAT_CLEAR)</code>, and on machines with many CPUs.</li>
+<li><strong>An environment with one lock partition could panic with <code>BDB2047 Freeing locker with locks</code></strong> when several threads ran serializable transactions (PR #314). One partition is the default on a machine with one CPU.</li>
+<li><strong>A cursor step could move a cursor's position while another thread was adjusting cursors</strong> for an insert or delete (PR #310). This affects 2026.09.2 and later. No wrong result has been seen from it.</li>
+<li><strong>Closing a database handle that was opened in a <code>DB_TXN_FAMILY</code> transaction, after that transaction ended, could hide another transaction's children from the deadlock detector</strong> (PR #311). Berkeley DB 5.3.28 has this defect too.</li>
+<li><strong>A replication site could count a vote twice, or give up an election,</strong> when another site reported a larger group than it expected (PR #317). Berkeley DB 5.3.28 has this defect too.</li>
+</ul>
+<h3 id="faster">Faster</h3>
+<p>Writes, transactional reads and scans no longer lose throughput as threads are added (PRs #309 to #314). The measurements are in the qualification record of this release, <code>test/audit/QUAL-2027.01.01.md</code>.</p>
+<h3 id="slower">Slower</h3>
+<p>Some operations are slower than in 2026.12.26 at certain thread counts. We plan to work on them for the next release.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th style="text-align: right;">Threads</th>
+<th style="text-align: right;">Xeon 8375C</th>
+<th style="text-align: right;">Graviton3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Heap append</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">0.89x</td>
+<td style="text-align: right;">0.85x</td>
+</tr>
+<tr>
+<td>Hash insert</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">no change</td>
+<td style="text-align: right;">0.92x to 0.94x</td>
+</tr>
+<tr>
+<td>Hash insert</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">0.90x to 0.93x</td>
+<td style="text-align: right;">0.94x</td>
+</tr>
+<tr>
+<td>Hash insert</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;">0.92x</td>
+</tr>
+<tr>
+<td>Update of a recno record</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">no change</td>
+<td style="text-align: right;">0.89x to 0.95x</td>
+</tr>
+<tr>
+<td><code>DB_ENV-&gt;lock_get()</code> and <code>lock_put()</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.92x</td>
+<td style="text-align: right;">0.96x</td>
+</tr>
+<tr>
+<td>A transaction that does nothing</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.81x to 0.87x</td>
+<td style="text-align: right;">no change</td>
+</tr>
+</tbody>
+</table>
+<p>Heap append is faster up to 20 threads (1.6x at 16 on the Xeon).</p>
+<h3 id="what-else-changes">What else changes</h3>
+<ul>
+<li><code>DB_STAT_CLEAR</code> keeps <code>st_locks</code>, <code>st_lockers</code>, <code>st_objects</code> and their initial values. They are the numbers allocated, and were set to zero before.</li>
+<li>In the <code>db_stat -c</code> output, <code>SSI committed-reader SIREAD markers live</code> is reported against the count at which the next sweep runs, and no longer against an eighth of the lock objects. An alarm on that percentage needs to change: see the deployment health section of the Programmer's Reference.</li>
+<li>The log region has its own mutex. The region lock counts of <code>db_stat -l</code> are now the log's alone. Those of <code>db_stat -c</code> and <code>db_stat -t</code> still count one mutex that the two share.</li>
+</ul>
+<h3 id="known-issues">Known issues</h3>
+<ul>
+<li>On FreeBSD, a checkpoint that follows thousands of writes to a <code>DB_MULTIVERSION</code> database can take minutes. Earlier releases do the same.</li>
+<li>A serializable transaction that takes an application lock of mode <code>DB_LOCK_SIREAD</code> and commits never releases it. Earlier releases do the same.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2027.01.01 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>
