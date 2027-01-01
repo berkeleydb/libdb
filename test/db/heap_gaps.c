@@ -33,6 +33,7 @@
  *	bulk	bulk reads over such pages and over region pages
  *	kill	the process dies in a transaction that has truncated the heap
  *	redo	the process dies after a DB->truncate that has committed
+ *	redo2	the same, and all the pages but the metadata page are written
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -641,19 +642,25 @@ case_hole(void)
 
 /*
  * Truncate in a transaction, and die: before it ends, or after it and a few
- * more appends have committed, but before their pages are written.
+ * more appends have committed.  By then none of their pages are written, or,
+ * if "written" is set, all but the metadata page.
  */
 static void
-truncate_child(int after)
+truncate_child(int after, int written)
 {
+	char page[512], path[1024];
 	DB_TXN *txn;
 	u_int32_t n;
-	int i;
+	int fd, i;
 
 	env_open(0);
 	for (i = 0; i < 3 * RSIZE; i++)
 		(void)append(db, NULL);
 	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+	(void)snprintf(path, sizeof(path), "%s/heap.db", home);
+	if ((fd = open(path, O_RDWR)) == -1 ||
+	    pread(fd, page, pgsize, 0) != (ssize_t)pgsize)
+		exit(2);
 	CK(env->txn_begin(env, NULL, &txn, 0));
 	CK(db->truncate(db, txn, &n, 0));
 	if (after != 0) {
@@ -661,11 +668,16 @@ truncate_child(int after)
 		while (after-- > 0)
 			(void)append(db, NULL);
 	}
+	if (written) {
+		CK(db->sync(db, 0));
+		if (pwrite(fd, page, pgsize, 0) != (ssize_t)pgsize)
+			exit(2);
+	}
 	(void)kill(getpid(), SIGKILL);
 }
 
 static void
-truncate_and_die(int after, long want)
+truncate_and_die(int after, int written, long want)
 {
 	pid_t pid;
 
@@ -674,7 +686,7 @@ truncate_and_die(int after, long want)
 	if ((pid = fork()) == -1)
 		exit(2);
 	if (pid == 0) {
-		truncate_child(after);
+		truncate_child(after, written);
 		_exit(2);
 	}
 	await(pid, SIGKILL);
@@ -686,13 +698,19 @@ truncate_and_die(int after, long want)
 static void
 case_kill(void)
 {
-	truncate_and_die(0, 3 * RSIZE);
+	truncate_and_die(0, 0, 3 * RSIZE);
 }
 
 static void
 case_redo(void)
 {
-	truncate_and_die(RSIZE + 2, RSIZE + 2);
+	truncate_and_die(RSIZE + 2, 0, RSIZE + 2);
+}
+
+static void
+case_redo2(void)
+{
+	truncate_and_die(RSIZE + 2, 1, RSIZE + 2);
 }
 
 static void
@@ -758,6 +776,7 @@ main(int argc, char *argv[])
 		{ "hole", case_hole },
 		{ "kill", case_kill },
 		{ "redo", case_redo },
+		{ "redo2", case_redo2 },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
