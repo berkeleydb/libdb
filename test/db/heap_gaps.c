@@ -419,6 +419,7 @@ case_crash(void)
 	(void)pthread_join(t, NULL);
 	printf("the appender used page %lu\n", (u_long)c);
 	check(2);
+	close_and_verify();
 }
 
 int
