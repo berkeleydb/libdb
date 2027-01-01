@@ -940,8 +940,8 @@ typedef volatile unsigned char tsl_t;
  * wait for each other's locks take these often and hold them briefly, and
  * longer pauses cost them more than the extra looks do.
  */
-#if MUTEX_BACKOFF_MAX > 64
-#define	MUTEX_BACKOFF_LOCK_MAX	64
+#if MUTEX_BACKOFF_MAX > 256
+#define	MUTEX_BACKOFF_LOCK_MAX	256
 #else
 #define	MUTEX_BACKOFF_LOCK_MAX	MUTEX_BACKOFF_MAX
 #endif
