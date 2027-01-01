@@ -269,6 +269,10 @@ __heap_traverse(dbc, callback, cookie)
 				ret = 0;
 			if ((t_ret = __TLPUT(dbc, lock)) != 0 && ret == 0)
 				ret = t_ret;
+			if (ret == 0 && !__heap_past_end(dbc, pgno)) {
+				pgno++;
+				continue;
+			}
 			break;
 		}
 
