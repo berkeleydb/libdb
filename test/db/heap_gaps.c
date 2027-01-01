@@ -29,6 +29,7 @@
  *		to be created
  *	hole	a file with an empty page in place of a region page, as
  *		earlier releases could leave it
+ *	delete	pages with free slots between the records
  *	kill	the process dies in a transaction that has truncated the heap
  *
  * usage: heap_gaps <home> <case>
@@ -634,6 +635,27 @@ case_kill(void)
 	close_and_verify();
 }
 
+static void
+case_delete(void)
+{
+	DB_HEAP_RID rid;
+	DBT k;
+	int i, n;
+
+	/* Ten records on each page; delete the first six of the first page. */
+	reclen = 30;
+	for (i = n = 0; i < 40; i++)
+		(void)append(db, NULL);
+	memset(&k, 0, sizeof(k));
+	memset(&rid, 0, sizeof(rid));
+	rid.pgno = REGION(1) + 1;
+	k.data = &rid;
+	k.size = sizeof(rid);
+	for (; rid.indx < 6; rid.indx++, n++)
+		CK(db->del(db, NULL, &k, 0));
+	check(i - n);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -645,6 +667,7 @@ main(int argc, char *argv[])
 		{ "region", case_region },
 		{ "abort", case_abort },
 		{ "snap", case_snap },
+		{ "delete", case_delete },
 		{ "low", case_low },
 		{ "crash", case_crash },
 		{ "other", case_other },
