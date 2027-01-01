@@ -2146,6 +2146,7 @@ pg_err:				if (p != 0) {
 			 * on a different region.
 			 */
 			DISCARD(dbc, cp->page, cp->lock, 0, t_ret);
+			cp->pgno = PGNO_INVALID;
 			goto find;
 		} else
 			ret = __memp_fput(mpf,
