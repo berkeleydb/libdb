@@ -8,6 +8,7 @@ extern "C" {
 
 int __heapc_init __P((DBC *));
 int __heap_ditem __P((DBC *, PAGE *, u_int32_t, u_int32_t));
+int __heap_past_end __P((DBC *, db_pgno_t));
 int __heap_append __P((DBC *, DBT *, DBT *));
 int __heap_pitem __P((DBC *, PAGE *, u_int32_t, u_int32_t, DBT *, DBT *));
 int __heapc_dup __P((DBC *, DBC *));
