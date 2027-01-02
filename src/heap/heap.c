@@ -268,12 +268,18 @@ next_pg:
 		 * overlap.
 		 */
 		DB_ASSERT(dbp->env, (void *)np <= (void *)offp);
-	} while (++rid.indx < NUM_ENT(pg));
+	} while (++rid.indx <= HEAP_HIGHINDX(pg));
 
-	/* If we are off the page then try the next page. */
-	if (rid.indx >= NUM_ENT(pg)) {
-		rid.pgno++;
-		ACQUIRE_CUR(dbc, lock_type, rid.pgno, 0, 0, ret);
+	/*
+	 * If we are off the page then try the next page.  Pass over region
+	 * pages and pages without records.
+	 */
+	if (rid.indx > HEAP_HIGHINDX(pg)) {
+		do {
+			rid.pgno++;
+			ACQUIRE_CUR(dbc, lock_type, rid.pgno, 0, 0, ret);
+		} while (ret == 0 &&
+		    (TYPE(cp->page) != P_HEAP || NUM_ENT(cp->page) == 0));
 		if (ret == 0) {
 			cp->indx = 0;
 			goto next_pg;
