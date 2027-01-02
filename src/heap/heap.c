@@ -2124,14 +2124,28 @@ pg_err:				if (p != 0) {
 		 * Before creating a new page in this region, check that the
 		 * region page still exists.  By this point, the transaction
 		 * that created the region must have aborted or committed,
-		 * because we now hold the metadata lock.  If we can't get the
-		 * latch, the page must exist.
+		 * because we now hold the metadata lock.  An abort leaves a
+		 * page of zeros if the region page was not the file's last.
+		 *
+		 * The region page can also be a new one, made after an abort
+		 * took back the one in which this page was recorded as used.
+		 * So record it again.
 		 */
-		ret = __memp_fget(mpf, &region_pgno,
-		    dbc->thread_info, NULL, DB_MPOOL_TRY, &rpage);
-		if (ret == DB_LOCK_NOTGRANTED)
-			ret = 0;
-		else if (ret != 0) {
+		if ((ret = __memp_fget(mpf, &region_pgno,
+		    dbc->thread_info, NULL, 0, &rpage)) == 0 &&
+		    TYPE(rpage) != P_IHEAP) {
+			ret = __memp_fput(mpf,
+			    dbc->thread_info, rpage, dbc->priority);
+			rpage = NULL;
+			if (ret == 0)
+				ret = DB_PAGE_NOTFOUND;
+		}
+		if (ret == 0 && data_pgno > rpage->high_pgno &&
+		    (ret = __memp_dirty(mpf, &rpage,
+		    dbc->thread_info, NULL, dbc->priority, 0)) == 0 &&
+		    data_pgno > rpage->high_pgno)
+			rpage->high_pgno = data_pgno;
+		if (ret != 0) {
 			/* 
 			 * Free up the metadata lock.  If this was an error
 			 * other than a missing region page, bail.
