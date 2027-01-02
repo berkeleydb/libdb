@@ -34,6 +34,7 @@
  *	kill	the process dies in a transaction that has truncated the heap
  *	redo	the process dies after a DB->truncate that has committed
  *	redo2	the same, and all the pages but the metadata page are written
+ *	busy	DB->truncate while another transaction has a page locked
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -747,6 +748,59 @@ case_bulk(void)
 }
 
 static void
+failed_truncate(int written)
+{
+	DB_HEAP_RID rid;
+	DB_TXN *t1, *t2;
+	DBT k;
+	db_pgno_t later;
+	u_int32_t n;
+	int i, ret;
+
+	/*
+	 * The first page is on disk with five records, and has five more, which
+	 * are only in the cache unless "written" is set.
+	 */
+	reclen = 30;
+	for (i = 0; i < 5; i++)
+		(void)append(db, NULL);
+	memset(&rid, 0, sizeof(rid));
+	later = append_past_region(NULL, REGION(1));
+	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+
+	/* A delete in the first region sends the next appends back to it. */
+	rid.pgno = REGION(1) + 1;
+	memset(&k, 0, sizeof(k));
+	k.data = &rid;
+	k.size = sizeof(rid);
+	CK(db->del(db, NULL, &k, 0));
+	for (i = 0; i < 5; i++)
+		expect("page", (long)append(db, NULL), (long)rid.pgno);
+	rid.pgno = later;
+	if (written)
+		CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+	check(10);
+
+	/* Another transaction has a lock on a later page. */
+	CK(env->txn_begin(env, NULL, &t1, 0));
+	CK(db->del(db, t1, &k, 0));
+	CK(env->txn_begin(env, NULL, &t2, DB_TXN_NOWAIT));
+	ret = db->truncate(db, t2, &n, 0);
+	expect("DB->truncate fails",
+	    ret == DB_LOCK_NOTGRANTED || ret == DB_LOCK_DEADLOCK, 1);
+	CK(t2->abort(t2));
+	CK(t1->abort(t1));
+	check(10);
+	close_and_verify();
+}
+
+static void
+case_busy(void)
+{
+	failed_truncate(1);
+}
+
+static void
 case_notdur(void)
 {
 	int i;
@@ -777,6 +831,7 @@ main(int argc, char *argv[])
 		{ "kill", case_kill },
 		{ "redo", case_redo },
 		{ "redo2", case_redo2 },
+		{ "busy", case_busy },
 		{ "notdur", case_notdur },
 	};
 	size_t i;

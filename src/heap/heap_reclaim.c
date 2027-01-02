@@ -115,8 +115,10 @@ __heap_truncate(dbc, countp)
 	}
 	if ((t_ret = __TLPUT(dbc, lock)) != 0 && ret == 0)
 		ret = t_ret;
+	if (ret != 0)
+		goto err;
 
-	if (countp != NULL && ret == 0)
+	if (countp != NULL)
 		*countp = count;
 
 	if (DBC_LOGGING(dbc)) {
