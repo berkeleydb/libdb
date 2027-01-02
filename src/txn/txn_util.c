@@ -280,6 +280,18 @@ __txn_doevents(env, txn, opcode, preprocess)
 		    e != NULL; e = enext) {
 			enext = TAILQ_NEXT(e, links);
 			/*
+			 * The file goes right after the commit record is
+			 * written, and that can't be undone.  So that record
+			 * must be on disk, even if the caller wants no sync.
+			 * A file with no id is the empty one that a rename
+			 * leaves behind, which nobody will miss.
+			 */
+			if (opcode == TXN_COMMIT && e->op == TXN_REMOVE &&
+			    e->u.r.fileid != NULL && !e->u.r.inmem) {
+				F_CLR(txn, TXN_SYNC_FLAGS);
+				F_SET(txn, TXN_SYNC);
+			}
+			/*
 			 * Move all exclusive handle locks and 
 			 * read handle locks to the handle locker.
 			 */
