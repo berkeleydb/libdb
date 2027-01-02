@@ -32,7 +32,7 @@ __heap_truncate(dbc, countp)
 	HEAPHDR *hdr;
 	HEAPMETA *meta;
 	HEAPPG *pg;
-	db_pgno_t pgno;
+	db_pgno_t last_pgno, pgno;
 	int i, ret, t_ret;
 	u_int32_t count, next_region, region_size;
 
@@ -63,6 +63,12 @@ __heap_truncate(dbc, countp)
 		    dbc->thread_info, dbc->txn, DB_MPOOL_DIRTY, &pg)) != 0) {
 			if (ret == DB_PAGE_NOTFOUND)
 				ret = 0;
+			(void)__memp_get_last_pgno(mpf, &last_pgno);
+			if (ret == 0 && pgno <= last_pgno) {
+				if (pgno == next_region)
+					next_region += region_size + 1;
+				continue;
+			}
 			break;
 		}
 		if (DBC_LOGGING(dbc)) {
