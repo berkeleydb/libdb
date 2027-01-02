@@ -36,6 +36,7 @@ from that release text, it means `T1`/`T2`/`T3`.
 | **S18** | **FIXED in 2026.10.7.5** (in 5.3.28 too). **A file was changed before the log record that explains it was on disk**: on a replication client that shortened, removed or renamed a file, and when a transaction that removed a database committed without a sync. A crash then lost records. Tests: `test/db/run_rep_client_truncate.sh`, `test/db/run_txn_remove_nosync.sh`. |
 | **S19** | **FIXED in 2026.10.7.5** (2026.10.6 and later). **Each child transaction leaked a mutex** once a `DB_MULTIVERSION` database had been written. Test: `test/db/run_txn_child_mvcc_mtx.sh`. |
 | **S20** | **OPEN** (in 5.3.28 too). **Recno with locking but without transactions**: one thread puts a record far beyond the end while another appends, and acknowledged records are lost, or the environment panics. Auto-commit handles and the Concurrent Data Store are not affected. |
+| **S21** | **OPEN, diagnostic builds only** (2026.10.7.4 too). **`db_stat -M A` panics the environment with `BDB2084`,** and recovery has to run before anything else can use it. `__memp_print_all()` holds the cache region mutex while it takes the mutexes of the file table, against the order in `rfc/0010`. A build without `--enable-diagnostic` does not check the order, and there the command works. The Tcl tests `fop007` (btree, hash, heap) and `fop008` (btree) fail because of it. |
 
 ## Known defects on unmerged branches
 
