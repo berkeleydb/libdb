@@ -66,11 +66,13 @@ __heap_addrem_recover(env, dbtp, lsnp, op, info)
 	}
 
 	if (modified) {
-		REC_FGET(mpf, ip, region_pgno, &regionp, done);
 		if (DB_REDO(op))
 			LSN(pagep) = *lsnp;
 		else
 			LSN(pagep) = argp->pagelsn;
+
+		/* See __heap_pg_alloc_recover() for a missing region page. */
+		REC_FGET(mpf, ip, region_pgno, &regionp, done);
 
 		/* Update the available space bitmap, if necessary. */
 		HEAP_CALCSPACEBITS(
@@ -236,8 +238,19 @@ __heap_pg_alloc_recover(env, dbtp, lsnp, op, info)
 			goto out;
 		pagep = NULL;
 		pgno = HEAP_REGION_PGNO(file_dbp, argp->pgno);
-		if ((ret = __memp_fget(mpf, &pgno, ip, NULL, 0, &pagep)) != 0)
-			goto out;
+		/*
+		 * The region page can be missing if a DB->truncate that
+		 * follows in the log has shortened the file.  Nothing creates
+		 * it again if it is older than the checkpoint at which recovery
+		 * started.  If there is no such truncate, the page is lost, and
+		 * DB->verify reports it.
+		 */
+		if ((ret = __memp_fget(mpf, &pgno, ip, NULL, 0, &pagep)) != 0) {
+			if (ret != DB_PAGE_NOTFOUND)
+				goto out;
+			ret = 0;
+			goto done;
+		}
 		if (pagep->high_pgno >= argp->pgno)
 			goto done;
 		if ((ret = __memp_dirty(mpf, &pagep, ip, NULL,

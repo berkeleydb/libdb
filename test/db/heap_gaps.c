@@ -41,6 +41,8 @@
  *	undomv	the same with DB_MULTIVERSION
  *	undond	the same in a database that is not logged
  *	reread	another thread reads a region page while DB->truncate waits
+ *	gone	recovery redoes appends to a region that a later DB->truncate
+ *		has removed from the file
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -935,6 +937,49 @@ case_reread(void)
 	close_and_verify();
 }
 
+/*
+ * A checkpoint when the file has "before" pages, appends up to page "last", a
+ * DB->truncate that commits, and three more appends.  Then the process dies,
+ * after it has written all its pages if "written" is set.
+ */
+static void
+truncate_after_checkpoint(db_pgno_t before, db_pgno_t last, int written)
+{
+	pid_t pid;
+	u_int32_t n;
+	int i;
+
+	CK(db->close(db, 0));
+	CK(env->close(env, 0));
+	if ((pid = fork()) == -1)
+		exit(2);
+	if (pid == 0) {
+		env_open(0);
+		while (append(db, NULL) < before)
+			;
+		CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+		while (append(db, NULL) < last)
+			;
+		CK(db->truncate(db, NULL, &n, 0));
+		for (i = 0; i < 3; i++)
+			(void)append(db, NULL);
+		if (written)
+			CK(db->sync(db, 0));
+		(void)kill(getpid(), SIGKILL);
+		_exit(2);
+	}
+	await(pid, SIGKILL);
+	env_open(DB_RECOVER);
+	check(3);
+	close_and_verify();
+}
+
+static void
+case_gone(void)
+{
+	truncate_after_checkpoint(REGION(2) + 1, REGION(2) + 3, 0);
+}
+
 static void
 case_notdur(void)
 {
@@ -973,6 +1018,7 @@ main(int argc, char *argv[])
 		{ "undomv", case_undo },
 		{ "undond", case_undond },
 		{ "reread", case_reread },
+		{ "gone", case_gone },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
