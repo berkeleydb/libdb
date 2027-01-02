@@ -231,7 +231,7 @@ main(argc, argv)
 		setup(0, 0);
 		readers(NTXN, 0);
 	} else if (strcmp(name, "clear") == 0) {
-		setup(0, 0);
+		setup(0, maxobj);
 		CHK(dbenv->lock_stat(dbenv, &sp, DB_STAT_CLEAR));
 		objects = sp->st_objects;
 		free(sp);
@@ -261,7 +261,7 @@ main(argc, argv)
 		setup(1920, 0);
 		readers(NTXN, 0);
 	} else if (strcmp(name, "onepart") == 0) {
-		setup(1, 0);
+		setup(1, maxobj);
 		for (i = 0; i < NTHREAD; i++)
 			REQUIRE(pthread_create(
 			    &tid[i], NULL, thread, NULL) == 0, "pthread_create");

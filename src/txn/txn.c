@@ -563,8 +563,13 @@ __txn_begin_int(txn)
 	 * unused at end.  Skipped under DB_ENV_FAILCHK (F6): a retained,
 	 * never-locked mutex has no owner for failchk to key on, so match
 	 * P13's rule and keep allocating/freeing per txn when failchk is on.
+	 *
+	 * A child doesn't get one.  Buffers belong to the outermost transaction
+	 * (see __memp_fget), so nothing would use a child's mutex, and
+	 * __txn_end doesn't return it.
 	 */
-	if (__txn_mvcc_mtx_reuse() && !F_ISSET(dbenv, DB_ENV_FAILCHK) &&
+	if (td->parent == INVALID_ROFF &&
+	    __txn_mvcc_mtx_reuse() && !F_ISSET(dbenv, DB_ENV_FAILCHK) &&
 	    region->free_mvcc_mtx != INVALID_ROFF && region->free_mvcc_n != 0) {
 		db_mutex_t *mv;
 		mv = R_ADDR(&mgr->reginfo, region->free_mvcc_mtx);

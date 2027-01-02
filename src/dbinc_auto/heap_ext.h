@@ -8,6 +8,7 @@ extern "C" {
 
 int __heapc_init __P((DBC *));
 int __heap_ditem __P((DBC *, PAGE *, u_int32_t, u_int32_t));
+int __heap_past_end __P((DBC *, db_pgno_t));
 int __heap_append __P((DBC *, DBT *, DBT *));
 int __heap_pitem __P((DBC *, PAGE *, u_int32_t, u_int32_t, DBT *, DBT *));
 int __heapc_dup __P((DBC *, DBC *));
@@ -34,7 +35,7 @@ int __heap_open __P((DB *, DB_THREAD_INFO *, DB_TXN *, const char *, db_pgno_t, 
 int __heap_metachk __P((DB *, const char *, HEAPMETA *));
 int __heap_read_meta __P((DB *, DB_THREAD_INFO *, DB_TXN *, db_pgno_t, u_int32_t));
 int __heap_new_file __P((DB *, DB_THREAD_INFO *, DB_TXN *, DB_FH *, const char *));
-int __heap_create_region __P((DBC *, db_pgno_t));
+int __heap_create_region __P((DBC *, db_pgno_t *));
 int __heap_addrem_recover __P((ENV *, DBT *, DB_LSN *, db_recops, void *));
 int __heap_pg_alloc_recover __P((ENV *, DBT *, DB_LSN *, db_recops, void *));
 int __heap_trunc_meta_recover __P((ENV *, DBT *, DB_LSN *, db_recops, void *));

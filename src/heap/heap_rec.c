@@ -66,11 +66,13 @@ __heap_addrem_recover(env, dbtp, lsnp, op, info)
 	}
 
 	if (modified) {
-		REC_FGET(mpf, ip, region_pgno, &regionp, done);
 		if (DB_REDO(op))
 			LSN(pagep) = *lsnp;
 		else
 			LSN(pagep) = argp->pagelsn;
+
+		/* See __heap_pg_alloc_recover() for a missing region page. */
+		REC_FGET(mpf, ip, region_pgno, &regionp, done);
 
 		/* Update the available space bitmap, if necessary. */
 		HEAP_CALCSPACEBITS(
@@ -236,8 +238,19 @@ __heap_pg_alloc_recover(env, dbtp, lsnp, op, info)
 			goto out;
 		pagep = NULL;
 		pgno = HEAP_REGION_PGNO(file_dbp, argp->pgno);
-		if ((ret = __memp_fget(mpf, &pgno, ip, NULL, 0, &pagep)) != 0)
-			goto out;
+		/*
+		 * The region page can be missing if a DB->truncate that
+		 * follows in the log has shortened the file.  Nothing creates
+		 * it again if it is older than the checkpoint at which recovery
+		 * started.  If there is no such truncate, the page is lost, and
+		 * DB->verify reports it.
+		 */
+		if ((ret = __memp_fget(mpf, &pgno, ip, NULL, 0, &pagep)) != 0) {
+			if (ret != DB_PAGE_NOTFOUND)
+				goto out;
+			ret = 0;
+			goto done;
+		}
 		if (pagep->high_pgno >= argp->pgno)
 			goto done;
 		if ((ret = __memp_dirty(mpf, &pagep, ip, NULL,
@@ -247,9 +260,13 @@ __heap_pg_alloc_recover(env, dbtp, lsnp, op, info)
 	}
 
 do_meta:
-	if (trunc == 1 &&
-	    (ret = __memp_ftruncate(mpf, NULL, ip, meta->dbmeta.last_pgno + 1,
-	    MP_TRUNC_RECOVER | MP_TRUNC_NOCACHE)) != 0)
+	/*
+	 * Drop the pages past the new end from the cache as well.  There can be
+	 * empty ones, read while the file was longer.  If one of them stayed
+	 * and was used again, the file's last page number would stay below it.
+	 */
+	if (trunc == 1 && (ret = __memp_ftruncate(mpf, NULL,
+	    ip, meta->dbmeta.last_pgno + 1, MP_TRUNC_RECOVER)) != 0)
 		goto out;
 
 done:	*lsnp = argp->prev_lsn;
@@ -303,17 +320,39 @@ __heap_trunc_meta_recover(env, dbtp, lsnp, op, info)
 		meta->curregion = argp->curregion;
 		meta->nregions = argp->nregions;
 		LSN(meta) = argp->pagelsn;
-	} else if (cmp_p == 0 && DB_REDO(op)) {
-		REC_DIRTY(mpf, ip, dbc->priority, &pagep);
-		/* last_pgno to 1 to account for region page */
-		meta->dbmeta.last_pgno = 1;
-		meta->dbmeta.key_count = 0;
-		meta->dbmeta.record_count = 0;
-		meta->curregion = FIRST_HEAP_RPAGE;
-		meta->nregions = 1;
-		LSN(meta) = *lsnp;
-		if ((ret = __memp_ftruncate(mpf, dbc->txn,
-		    ip, PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE)) != 0)
+	} else if (DB_REDO(op) && (cmp_p == 0 || cmp_n <= 0)) {
+		if (cmp_p == 0) {
+			REC_DIRTY(mpf, ip, dbc->priority, &pagep);
+			/* last_pgno to 1 to account for region page */
+			meta->dbmeta.last_pgno = 1;
+			meta->dbmeta.key_count = 0;
+			meta->dbmeta.record_count = 0;
+			meta->curregion = FIRST_HEAP_RPAGE;
+			meta->nregions = 1;
+			LSN(meta) = *lsnp;
+		}
+
+		/*
+		 * Shorten the file also if the metadata page is newer than the
+		 * truncate.  Redoing the records before it can have made pages
+		 * again that it removed, with their records.  Pages that are
+		 * newer than the truncate go too, and the log makes them again.
+		 *
+		 * On a replication client nothing has written the log yet, and
+		 * if the client stops here, only the log has the records.
+		 */
+		if (op == DB_TXN_APPLY && (ret = __log_flush(env, lsnp)) != 0)
+			goto out;
+
+		/*
+		 * The file can be short already, if the truncate did it.  Or
+		 * it can have pages that were written after the truncate.
+		 * Drop those from the cache too, so that the records that
+		 * follow in the log create them again.  Left there, they would
+		 * look up to date, and would not be written.
+		 */
+		if ((ret = __memp_ftruncate(mpf, NULL,
+		    ip, PGNO_BASE_MD + 1, MP_TRUNC_RECOVER)) != 0)
 			goto out;
 	}
 
@@ -364,7 +403,12 @@ __heap_trunc_page_recover(env, dbtp, lsnp, op, info)
 	}
 	cmp_p = log_compare(&LSN(pagep), &argp->pagelsn);
 
-	if (DB_UNDO(op) && IS_ZERO_LSN(LSN(pagep))) {
+	/*
+	 * The truncate changes no page before it shortens the file.  So an abort
+	 * finds the page as it was, or finds nothing.  Recovery can also find
+	 * an older one.
+	 */
+	if (DB_UNDO(op) && cmp_p < 0) {
 		REC_DIRTY(mpf, ip, dbc->priority, &pagep);
 		memcpy(pagep, argp->old_data.data, argp->old_data.size);
 		LSN(pagep) = argp->pagelsn;
