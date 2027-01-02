@@ -59,9 +59,9 @@ extern "C" {
  * level.  Use this to identify the community fork; use the MAJOR/MINOR/PATCH
  * triplet for format/ABI compatibility decisions.
  */
-#define	DB_CALVER	"2027.01.01"
-#define	DB_VERSION_STRING	"libdb 2027.01.01 (January 1, 2027)"
-#define	DB_VERSION_FULL_STRING	"libdb 2027.01.01 (January 1, 2027)"
+#define	DB_CALVER	"2027.01.02"
+#define	DB_VERSION_STRING	"libdb 2027.01.02 (January 2, 2027)"
+#define	DB_VERSION_FULL_STRING	"libdb 2027.01.02 (January 2, 2027)"
 
 /*
  * !!!
