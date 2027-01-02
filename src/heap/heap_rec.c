@@ -247,9 +247,13 @@ __heap_pg_alloc_recover(env, dbtp, lsnp, op, info)
 	}
 
 do_meta:
-	if (trunc == 1 &&
-	    (ret = __memp_ftruncate(mpf, NULL, ip, meta->dbmeta.last_pgno + 1,
-	    MP_TRUNC_RECOVER | MP_TRUNC_NOCACHE)) != 0)
+	/*
+	 * Drop the pages past the new end from the cache as well.  There can be
+	 * empty ones, read while the file was longer.  If one of them stayed
+	 * and was used again, the file's last page number would stay below it.
+	 */
+	if (trunc == 1 && (ret = __memp_ftruncate(mpf, NULL,
+	    ip, meta->dbmeta.last_pgno + 1, MP_TRUNC_RECOVER)) != 0)
 		goto out;
 
 done:	*lsnp = argp->prev_lsn;
