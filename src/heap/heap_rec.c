@@ -316,8 +316,9 @@ __heap_trunc_meta_recover(env, dbtp, lsnp, op, info)
 		meta->curregion = FIRST_HEAP_RPAGE;
 		meta->nregions = 1;
 		LSN(meta) = *lsnp;
-		if ((ret = __memp_ftruncate(mpf, dbc->txn,
-		    ip, PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE)) != 0)
+		/* The file can be short already, if the truncate did it. */
+		if ((ret = __memp_ftruncate(mpf, dbc->txn, ip,
+		    PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE | MP_TRUNC_RECOVER)) != 0)
 			goto out;
 	}
 
