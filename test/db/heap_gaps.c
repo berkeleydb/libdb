@@ -35,6 +35,7 @@
  *	redo	the process dies after a DB->truncate that has committed
  *	redo2	the same, and all the pages but the metadata page are written
  *	busy	DB->truncate while another transaction has a page locked
+ *	partial	the same, when pages have changes that are not in the file
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -801,6 +802,12 @@ case_busy(void)
 }
 
 static void
+case_partial(void)
+{
+	failed_truncate(0);
+}
+
+static void
 case_notdur(void)
 {
 	int i;
@@ -832,6 +839,7 @@ main(int argc, char *argv[])
 		{ "redo", case_redo },
 		{ "redo2", case_redo2 },
 		{ "busy", case_busy },
+		{ "partial", case_partial },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
