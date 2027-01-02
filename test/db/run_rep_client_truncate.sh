@@ -6,7 +6,8 @@
 #
 # run_rep_client_truncate.sh --
 #	Build and run rep_client_truncate.c: a replication client that dies
-#	right after it shortened a database file must recover every record.
+#	right after it shortened, removed or renamed a database file must
+#	recover every record.
 #
 #	Usage (from the build directory):
 #		sh ../test/db/run_rep_client_truncate.sh
@@ -33,23 +34,23 @@ rl_compile "$_HERE/rep_client_truncate.c" "$BUILD/rep_client_truncate" || {
 
 fail=0
 ran=0
-for type in btree hash; do
-	for n in 1 2 3 5; do
+for type in btree hash remove rename; do
+	for n in 1 2 3 4 5; do
 		rl_fresh_home "$HOME_DIR"
 		run_with_timeout "$TIMEOUT" \
 		    "$BUILD/rep_client_truncate" "$HOME_DIR" "$type" "$n"
 		rc=$?
-		# 3: the client did not shorten the file that often.
+		# 3: the client did not change files that often.
 		[ "$rc" -eq 3 ] && continue
 		ran=$((ran + 1))
 		if [ "$rc" -ne 0 ]; then
-			echo "  $type, truncate $n: FAIL (exit $rc)"
+			echo "  $type, change $n: FAIL (exit $rc)"
 			fail=1
 		fi
 	done
 done
 
-if [ "$fail" -eq 0 ] && [ "$ran" -ge 4 ]; then
+if [ "$fail" -eq 0 ] && [ "$ran" -ge 15 ]; then
 	echo "run_rep_client_truncate.sh: PASS ($ran kill points)"
 else
 	echo "run_rep_client_truncate.sh: FAIL ($ran kill points)"
