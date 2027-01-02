@@ -12,9 +12,11 @@
 #include "dbinc/db_page.h"
 #include "dbinc/fop.h"
 #include "dbinc/db_am.h"
+#include "dbinc/log.h"
 #include "dbinc/mp.h"
 #include "dbinc/txn.h"
 
+static int __fop_apply_flush __P((ENV *, db_recops));
 static int __fop_rename_recover_int
     __P((ENV *, DBT *, DB_LSN *, db_recops, void *, int));
 static int __fop_rename_42_recover_int
@@ -49,6 +51,23 @@ static int __fop_rename_42_recover_int
  * standards document, but we have never seen a filesystem where
  * it does not apply.
  */
+
+/*
+ * __fop_apply_flush --
+ *	Flush the log before redo removes or renames a file.
+ *
+ *	On a replication client nothing may have written the log yet.  It
+ *	already holds the whole transaction, with its commit record, and all
+ *	of that must be on disk, because there is no undo for a removed file.
+ *	Recovery reads these records from the disk and has nothing to flush.
+ */
+static int
+__fop_apply_flush(env, op)
+	ENV *env;
+	db_recops op;
+{
+	return (op == DB_TXN_APPLY ? __log_flush(env, NULL) : 0);
+}
 
 /*
  * __fop_create_recover --
@@ -221,9 +240,12 @@ __fop_remove_recover(env, dbtp, lsnp, op, info)
 		goto out;
 
 	/* Its ok if the file is not there. */
-	if (DB_REDO(op))
+	if (DB_REDO(op)) {
+		if ((ret = __fop_apply_flush(env, op)) != 0)
+			goto out;
 		(void)__memp_nameop(env,
 		    (u_int8_t *)argp->fid.data, NULL, real_name, NULL, 0);
+	}
 
 	*lsnp = argp->prev_lsn;
 out:	if (real_name != NULL)
@@ -438,9 +460,12 @@ __fop_rename_recover_int(env, dbtp, lsnp, op, info, undo)
 	if (undo && DB_UNDO(op))
 		(void)__memp_nameop(env, fileid,
 		    (const char *)argp->oldname.data, real_new, real_old, 0);
-	if (DB_REDO(op))
+	if (DB_REDO(op)) {
+		if ((ret = __fop_apply_flush(env, op)) != 0)
+			goto out;
 		(void)__memp_nameop(env, fileid,
 		    (const char *)argp->newname.data, real_old, real_new, 0);
+	}
 
 done:	*lsnp = argp->prev_lsn;
 out:	if (real_new != NULL)
@@ -570,9 +595,12 @@ __fop_rename_42_recover_int(env, dbtp, lsnp, op, info, undo)
 	if (undo && DB_UNDO(op))
 		(void)__memp_nameop(env, fileid,
 		    (const char *)argp->oldname.data, real_new, real_old, 0);
-	if (DB_REDO(op))
+	if (DB_REDO(op)) {
+		if ((ret = __fop_apply_flush(env, op)) != 0)
+			goto out;
 		(void)__memp_nameop(env, fileid,
 		    (const char *)argp->newname.data, real_old, real_new, 0);
+	}
 
 done:	*lsnp = argp->prev_lsn;
 out:	if (real_new != NULL)
@@ -680,10 +708,13 @@ __fop_file_remove_recover(env, dbtp, lsnp, op, info)
 		 * On the forward pass, check if someone recreated the
 		 * file while we weren't looking.
 		 */
-		if (cstat == TXN_COMMIT)
+		if (cstat == TXN_COMMIT) {
+			if ((ret = __fop_apply_flush(env, op)) != 0)
+				goto out;
 			(void)__memp_nameop(env,
 			    is_real ? argp->real_fid.data : argp->tmp_fid.data,
 			    NULL, real_name, NULL, 0);
+		}
 	}
 
 done:	*lsnp = argp->prev_lsn;
