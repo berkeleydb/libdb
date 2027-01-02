@@ -37,6 +37,10 @@
  *	redo2	the same, and all the pages but the metadata page are written
  *	busy	DB->truncate while another transaction has a page locked
  *	partial	the same, when pages have changes that are not in the file
+ *	undo	the same, when nothing has been written since the first append
+ *	undomv	the same with DB_MULTIVERSION
+ *	undond	the same in a database that is not logged
+ *	reread	another thread reads a region page while DB->truncate waits
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -842,6 +846,95 @@ case_partial(void)
 	failed_truncate(0);
 }
 
+/* Write the file after "written" of 40 small records, or not if it is 0. */
+static void
+undo(int written)
+{
+	DB_TXN *t1, *t2;
+	u_int32_t n;
+	int i, ret;
+
+	reclen = 30;
+	for (i = 1; i <= 40; i++) {
+		(void)append(db, NULL);
+		if (i == written)
+			CK(db->sync(db, 0));
+	}
+	CK(env->txn_begin(env, NULL, &t1, 0));
+	(void)append(db, t1);
+	CK(env->txn_begin(env, NULL, &t2, DB_TXN_NOWAIT));
+	ret = db->truncate(db, t2, &n, 0);
+	expect("DB->truncate fails",
+	    ret == DB_LOCK_NOTGRANTED || ret == DB_LOCK_DEADLOCK, 1);
+	CK(t2->abort(t2));
+	CK(t1->commit(t1, 0));
+	check(41);
+	close_and_verify();
+}
+
+static void
+case_undo(void)
+{
+	undo(0);
+}
+
+static void
+case_undond(void)
+{
+	undo(25);
+}
+
+static void *
+truncator(void *arg)
+{
+	u_int32_t n;
+
+	*(int *)arg = db->truncate(db, NULL, &n, 0);
+	return (NULL);
+}
+
+static void
+case_reread(void)
+{
+	DB_HEAP_RID rid;
+	DB_TXN *txn;
+	DBT k;
+	db_pgno_t region;
+	pthread_t t;
+	uintmax_t waits;
+	void *page;
+	int i, ret;
+
+	/* The truncate waits for a page of the third region. */
+	memset(&rid, 0, sizeof(rid));
+	for (i = 0; i < 2 * RSIZE + 3; i++)
+		rid.pgno = append(db, NULL);
+	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+	CK(env->txn_begin(env, NULL, &txn, 0));
+	memset(&k, 0, sizeof(k));
+	k.data = &rid;
+	k.size = sizeof(rid);
+	CK(db->del(db, txn, &k, 0));
+	waits = lock_waits();
+	if (pthread_create(&t, NULL, truncator, &ret) != 0)
+		exit(2);
+	next_wait(&waits);
+
+	/* Appenders look at region pages without a lock. */
+	region = REGION(2);
+	CK(__memp_fget(db->mpf, &region, NULL, NULL, 0, &page));
+	CK(__memp_fput(db->mpf, NULL, page, DB_PRIORITY_UNCHANGED));
+	CK(txn->commit(txn, 0));
+	(void)pthread_join(t, NULL);
+	expect("DB->truncate", ret, 0);
+
+	/* The second region is made again. */
+	for (i = 0; i < RSIZE + 2; i++)
+		(void)append(db, NULL);
+	check(i);
+	close_and_verify();
+}
+
 static void
 case_notdur(void)
 {
@@ -876,6 +969,10 @@ main(int argc, char *argv[])
 		{ "redo2", case_redo2 },
 		{ "busy", case_busy },
 		{ "partial", case_partial },
+		{ "undo", case_undo },
+		{ "undomv", case_undo },
+		{ "undond", case_undond },
+		{ "reread", case_reread },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
@@ -892,8 +989,9 @@ main(int argc, char *argv[])
 	pgsize = i == 0 ? 4096 : 512;
 	regsize = i == 0 ? 0 : RSIZE;
 	reclen = i == 0 ? 100 : RECMAX;
-	openflags = strcmp(argv[2], "snap") == 0 ? DB_MULTIVERSION : 0;
-	if (strcmp(argv[2], "notdur") == 0)
+	if (strcmp(argv[2], "snap") == 0 || strcmp(argv[2], "undomv") == 0)
+		openflags = DB_MULTIVERSION;
+	if (strcmp(argv[2], "notdur") == 0 || strcmp(argv[2], "undond") == 0)
 		dbflags = DB_TXN_NOT_DURABLE;
 	env_open(0);
 	cases[i].fn();

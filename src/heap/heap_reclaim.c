@@ -30,13 +30,14 @@ __heap_truncate(dbc, countp)
 	DB_LOCK lock, meta_lock;
 	DB_MPOOLFILE *mpf;
 	DBT log_dbt;
+	DB_LSN lsn;
 	HEAP *h;
 	HEAPHDR *hdr;
 	HEAPMETA *meta;
 	HEAPPG *pg;
 	db_pgno_t last_pgno, pgno;
 	int i, ret, t_ret;
-	u_int32_t count, next_region, region_size;
+	u_int32_t count, flags, next_region, region_size;
 
 	LOCK_INIT(lock);
 	dbp = dbc->dbp;
@@ -56,13 +57,23 @@ __heap_truncate(dbc, countp)
 		goto err;
 	}
 
+	/*
+	 * Lock and log all the pages, and change none of them, so that nothing
+	 * has to be put back if this fails.  The file can have older contents
+	 * than the cache with the same LSN: changes to region pages are not
+	 * logged, and nor is anything in a database that is not durable.
+	 *
+	 * With multiple versions a page has to be asked for as one to change,
+	 * to get its newest version and not the one that a snapshot sees.
+	 */
+	flags = MULTIVERSION(dbp) ? DB_MPOOL_DIRTY : 0;
 	for (;;) {
 		pgno++;
 		if ((ret = __db_lget(dbc,
 		    LCK_COUPLE, pgno, DB_LOCK_WRITE, 0, &lock)) != 0)
 			break;
 		if ((ret = __memp_fget(mpf, &pgno,
-		    dbc->thread_info, dbc->txn, DB_MPOOL_DIRTY, &pg)) != 0) {
+		    dbc->thread_info, dbc->txn, flags, &pg)) != 0) {
 			if (ret == DB_PAGE_NOTFOUND)
 				ret = 0;
 			(void)__memp_get_last_pgno(mpf, &last_pgno);
@@ -73,16 +84,17 @@ __heap_truncate(dbc, countp)
 			}
 			break;
 		}
-		if (DBC_LOGGING(dbc)) {
+		if (DBC_LOGGING(dbc) && pgno != next_region) {
 			memset(&log_dbt, 0, sizeof(DBT));
 			log_dbt.data = pg;
 			log_dbt.size = dbp->pgsize;
 			if ((ret = __heap_trunc_page_log(dbp, dbc->txn,
-			    &LSN(pg), 0, pgno,
-			    &log_dbt, (pgno == next_region), &LSN(pg))) != 0)
-				goto err;
-		} else
-			LSN_NOT_LOGGED(LSN(pg));
+			    &lsn, 0, pgno, &log_dbt, 0, &LSN(pg))) != 0) {
+				(void)__memp_fput(mpf,
+				    dbc->thread_info, pg, dbc->priority);
+				break;
+			}
+		}
 
 		if (pgno == next_region) {
 			DB_ASSERT(dbp->env, TYPE(pg) == P_IHEAP);
@@ -109,14 +121,37 @@ __heap_truncate(dbc, countp)
 		if ((ret = __memp_fput(mpf,
 		    dbc->thread_info, pg, dbc->priority)) != 0)
 			break;
-		if ((ret = __memp_fget(mpf, &pgno,
-		    dbc->thread_info, dbc->txn, DB_MPOOL_FREE, &pg)) != 0)
-			break;
 	}
 	if ((t_ret = __TLPUT(dbc, lock)) != 0 && ret == 0)
 		ret = t_ret;
 	if (ret != 0)
 		goto err;
+
+	/*
+	 * Log the region pages last.  Other threads change a region page while
+	 * they have one of its data pages locked, and now this transaction has
+	 * all the data pages there are.
+	 */
+	for (pgno = FIRST_HEAP_RPAGE; DBC_LOGGING(dbc) &&
+	    pgno < next_region; pgno += region_size + 1) {
+		if ((ret = __memp_fget(mpf, &pgno,
+		    dbc->thread_info, dbc->txn, flags, &pg)) != 0) {
+			if (ret != DB_PAGE_NOTFOUND)
+				goto err;
+			ret = 0;
+			continue;
+		}
+		memset(&log_dbt, 0, sizeof(DBT));
+		log_dbt.data = pg;
+		log_dbt.size = dbp->pgsize;
+		ret = __heap_trunc_page_log(dbp, dbc->txn,
+		    &lsn, 0, pgno, &log_dbt, 1, &LSN(pg));
+		if ((t_ret = __memp_fput(mpf,
+		    dbc->thread_info, pg, dbc->priority)) != 0 && ret == 0)
+			ret = t_ret;
+		if (ret != 0)
+			goto err;
+	}
 
 	if (countp != NULL)
 		*countp = count;
@@ -144,9 +179,19 @@ __heap_truncate(dbc, countp)
 	    (ret = __log_flush(dbp->env, &LSN(meta))) != 0)
 		goto err;
 
-	if ((ret = __memp_ftruncate(mpf, dbc->txn,
-	    dbc->thread_info, PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE)) != 0)
+	if ((ret = __memp_ftruncate(mpf,
+	    dbc->txn, dbc->thread_info, PGNO_BASE_MD + 1, 0)) != 0)
 		goto err;
+
+	/*
+	 * Appenders read region pages without a lock, and can have read one
+	 * again just before the file got shorter.  Now they cannot.
+	 */
+	for (pgno = FIRST_HEAP_RPAGE;
+	    pgno < next_region; pgno += region_size + 1)
+		if ((ret = __memp_fget(mpf, &pgno,
+		    dbc->thread_info, dbc->txn, DB_MPOOL_FREE, &pg)) != 0)
+			goto err;
 
 	/* This handle's next append is to the start of the file. */
 	h = dbp->heap_internal;
