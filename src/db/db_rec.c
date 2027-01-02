@@ -1022,7 +1022,15 @@ check_meta:
 			    pagep, DB_PRIORITY_VERY_LOW)) != 0)
 				goto out;
 			pagep = NULL;
-trunc:			if ((ret = __memp_ftruncate(mpf, NULL, ip,
+trunc:			/*
+			 * On a replication client nothing may have written
+			 * the log yet, and if the client stops here, only
+			 * the log can explain the short file.
+			 */
+			if (op == DB_TXN_APPLY &&
+			    (ret = __log_flush(env, lsnp)) != 0)
+				goto out;
+			if ((ret = __memp_ftruncate(mpf, NULL, ip,
 			    argp->pgno, MP_TRUNC_RECOVER)) != 0)
 				goto out;
 		} else if (argp->last_pgno == argp->pgno) {
@@ -1340,6 +1348,10 @@ __db_pg_trunc_recover(env, dbtp, lsnp, op, info)
 	pglist = (db_pglist_t *) argp->list.data;
 	nelem = argp->list.size / sizeof(db_pglist_t);
 	if (DB_REDO(op)) {
+		/* As in __db_pg_free_recover_int(), the log goes first. */
+		if (op == DB_TXN_APPLY && (ret = __log_flush(env, lsnp)) != 0)
+			goto out;
+
 		/*
 		 * First call __db_pg_truncate to find the truncation
 		 * point, truncate the file and return the new last_pgno.
