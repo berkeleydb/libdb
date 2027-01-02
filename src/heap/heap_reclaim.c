@@ -135,9 +135,10 @@ __heap_truncate(dbc, countp)
 
 	/*
 	 * The file is shortened now, not when the transaction commits.  The
-	 * log has the only copy of the records from here on.
+	 * log has the only copy of the records from here on.  A database that
+	 * is not durable has nothing in the log.
 	 */
-	if (DBC_LOGGING(dbc) &&
+	if (DBC_LOGGING(dbc) && !IS_NOT_LOGGED_LSN(LSN(meta)) &&
 	    (ret = __log_flush(dbp->env, &LSN(meta))) != 0)
 		goto err;
 
