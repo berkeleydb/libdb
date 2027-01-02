@@ -383,9 +383,9 @@ __heap_trunc_page_recover(env, dbtp, lsnp, op, info)
 	cmp_p = log_compare(&LSN(pagep), &argp->pagelsn);
 
 	/*
-	 * The truncate dropped the page from the cache.  What is in its place is
-	 * nothing, if the file got shorter, or else what was last written, and
-	 * that can be older than the page was.
+	 * The truncate changes no page before it shortens the file.  So an abort
+	 * finds the page as it was, or finds nothing.  Recovery can also find
+	 * an older one.
 	 */
 	if (DB_UNDO(op) && cmp_p < 0) {
 		REC_DIRTY(mpf, ip, dbc->priority, &pagep);
