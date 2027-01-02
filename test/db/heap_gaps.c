@@ -43,6 +43,8 @@
  *	reread	another thread reads a region page while DB->truncate waits
  *	gone	recovery redoes appends to a region that a later DB->truncate
  *		has removed from the file
+ *	return	the same when all the pages are written, so that the metadata
+ *		page is newer than the truncate
  *	notdur	DB->truncate of a database that is not logged
  *
  * usage: heap_gaps <home> <case>
@@ -62,6 +64,7 @@
 static DB_ENV *env;
 static DB *db;
 static const char *home;
+static u_int32_t cachesize = 4 * 1024 * 1024;
 static u_int32_t dbflags, openflags, pgsize, regsize, reclen;
 static int failed;
 
@@ -104,7 +107,7 @@ env_open(u_int32_t flags)
 {
 	CK(db_env_create(&env, 0));
 	env->set_errfile(env, stderr);
-	CK(env->set_cachesize(env, 0, 4 * 1024 * 1024, 1));
+	CK(env->set_cachesize(env, 0, cachesize, 1));
 	CK(env->set_lk_max_locks(env, 20000));
 	CK(env->set_lk_max_objects(env, 20000));
 	CK(env->open(env, home, DB_CREATE | DB_INIT_LOCK | DB_INIT_LOG |
@@ -945,6 +948,7 @@ case_reread(void)
 static void
 truncate_after_checkpoint(db_pgno_t before, db_pgno_t last, int written)
 {
+	DB_TXN *txn;
 	pid_t pid;
 	u_int32_t n;
 	int i;
@@ -958,8 +962,10 @@ truncate_after_checkpoint(db_pgno_t before, db_pgno_t last, int written)
 		while (append(db, NULL) < before)
 			;
 		CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
-		while (append(db, NULL) < last)
+		CK(env->txn_begin(env, NULL, &txn, 0));
+		while (append(db, txn) < last)
 			;
+		CK(txn->commit(txn, 0));
 		CK(db->truncate(db, NULL, &n, 0));
 		for (i = 0; i < 3; i++)
 			(void)append(db, NULL);
@@ -978,6 +984,17 @@ static void
 case_gone(void)
 {
 	truncate_after_checkpoint(REGION(2) + 1, REGION(2) + 3, 0);
+}
+
+/*
+ * The removed pages do not fit in the cache, so recovery writes some of those
+ * that it makes again.
+ */
+static void
+case_return(void)
+{
+	cachesize = 1024 * 1024;
+	truncate_after_checkpoint(REGION(1) + 1, 1500, 1);
 }
 
 static void
@@ -1019,6 +1036,7 @@ main(int argc, char *argv[])
 		{ "undond", case_undond },
 		{ "reread", case_reread },
 		{ "gone", case_gone },
+		{ "return", case_return },
 		{ "notdur", case_notdur },
 	};
 	size_t i;
@@ -1032,9 +1050,14 @@ main(int argc, char *argv[])
 			break;
 	if (i == sizeof(cases) / sizeof(cases[0]))
 		return (2);
-	pgsize = i == 0 ? 4096 : 512;
-	regsize = i == 0 ? 0 : RSIZE;
-	reclen = i == 0 ? 100 : RECMAX;
+	pgsize = 512;
+	regsize = RSIZE;
+	reclen = RECMAX;
+	if (strcmp(argv[2], "handle") == 0 || strcmp(argv[2], "return") == 0) {
+		pgsize = 4096;
+		regsize = 0;
+		reclen = i == 0 ? 100 : RECMAX;
+	}
 	if (strcmp(argv[2], "snap") == 0 || strcmp(argv[2], "undomv") == 0)
 		openflags = DB_MULTIVERSION;
 	if (strcmp(argv[2], "notdur") == 0 || strcmp(argv[2], "undond") == 0)
