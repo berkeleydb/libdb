@@ -10,6 +10,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BUILD=${1:-${BUILD:-"$HERE/../../build_unix"}}
 [ -d "$BUILD" ] && BUILD=$(cd "$BUILD" && pwd)
 SRC=$HERE/crypto_mp_join.c
+. "$HERE/runner_lib.sh"		# run_with_timeout
+TIMEOUT=${TIMEOUT:-180}
+
+# A sanitizer prints its reports through one symbolizer process, which it
+# reaches over a pair of pipes.  The joiners are forked, so they would share the
+# creator's pipes, and one that reads another's answer leaves that one waiting
+# for ever.  Without the symbolizer a UBSan report still names the file and
+# line; an ASan stack shows offsets, which addr2line can resolve.
+ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}symbolize=0"
+UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}symbolize=0"
+export ASAN_OPTIONS UBSAN_OPTIONS
 
 if ! grep -q '^#define HAVE_CRYPTO 1' "$BUILD/db_config.h" 2>/dev/null ; then
 	echo "run_crypto_mp_join.sh: SKIP not-a-crypto-build"
@@ -44,7 +55,8 @@ rm -f "$BIN"
 rc=0
 
 echo "  --- password provider, 8 joiners ---"
-out=$(cd "$BUILD" && "$BIN" passwd 8 2>&1)
+out=$(cd "$BUILD" && run_with_timeout "$TIMEOUT" "$BIN" passwd 8 2>&1)
+[ $? -eq 124 ] && echo "  FAIL: no result after $TIMEOUT s"
 echo "$out" | sed 's/^/  /'
 case "$out" in *"VERDICT crypto_mp_join PASS"*) : ;; *) rc=1 ;; esac
 
@@ -55,7 +67,9 @@ head -c 32 /dev/urandom > "$KF" 2>/dev/null
 chmod 600 "$KF"
 if [ -s "$KF" ] ; then
 	echo "  --- key-file provider, 8 joiners ---"
-	out=$(cd "$BUILD" && "$BIN" keyfile 8 "$KF" 2>&1)
+	out=$(cd "$BUILD" &&
+	    run_with_timeout "$TIMEOUT" "$BIN" keyfile 8 "$KF" 2>&1)
+	[ $? -eq 124 ] && echo "  FAIL: no result after $TIMEOUT s"
 	echo "$out" | sed 's/^/  /'
 	case "$out" in *"VERDICT crypto_mp_join PASS"*) : ;; *) rc=1 ;; esac
 	rm -f "$KF"
