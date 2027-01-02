@@ -2612,6 +2612,13 @@ next:	if ((ret = __memp_fget(mpf, &argp->npgno, ip, NULL, 0, &pagep)) != 0) {
 		REC_DIRTY(mpf, ip, dbc->priority, &pagep);
 		HOFFSET(pagep) = file_dbp->pgsize;
 		NUM_ENT(pagep) = 0;
+		/*
+		 * A hash bucket page that was moved can stay in use, as an
+		 * empty bucket.  It must not keep the chain that moved.
+		 */
+		if (argp->pg_copy && (TYPE(pagep) == P_HASH ||
+		    TYPE(pagep) == P_HASH_UNSORTED))
+			NEXT_PGNO(pagep) = PREV_PGNO(pagep) = PGNO_INVALID;
 		pagep->lsn = *lsnp;
 	} else if (cmp_n == 0 && !DB_REDO(op)) {
 		/* Need to put the data back on the page. */

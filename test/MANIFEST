@@ -477,6 +477,7 @@ shape	gate	optional
 db	run_hash_unsorted_cmp
 db	run_hash_offdup_undo
 db	run_heap_gaps
+db	run_hash_compact_redo
 db	run_recd_compact
 db	run_recd_handlers
 db	run_upgrade
