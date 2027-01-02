@@ -317,6 +317,13 @@ __heap_trunc_meta_recover(env, dbtp, lsnp, op, info)
 		meta->nregions = 1;
 		LSN(meta) = *lsnp;
 		/*
+		 * On a replication client nothing has written the log yet, and
+		 * if the client stops here, only the log has the records.
+		 */
+		if (op == DB_TXN_APPLY && (ret = __log_flush(env, lsnp)) != 0)
+			goto out;
+
+		/*
 		 * The file can be short already, if the truncate did it.  Or
 		 * it can have pages that were written after the truncate.
 		 * Drop those from the cache too, so that the records that
