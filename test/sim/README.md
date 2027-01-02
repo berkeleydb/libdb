@@ -98,7 +98,7 @@ after recovery.
 
 ## Proving DST catches real bugs (planted-bug harness)
 
-`sim_inject.h` defines NINE planted bugs at REAL library sites. Each is caught
+`sim_inject.h` defines TEN planted bugs at REAL library sites. Each is caught
 by a specific scenario within **K=1** seeds. Because each bug lives in the
 library (not the test), activating one means (re)building the library with
 `-DDB_DST_INJECT_BUG=<n>`; `dst-bug-inject.sh` automates a dedicated build tree
@@ -115,9 +115,10 @@ sh test/sim/dst-bug-inject.sh 9    # K=9 max seeds; prints "CAUGHT bug N at seed
 | 3 LOSTUPDATE | `__memp_pgwrite` skips a dirty-page write, acks | `test_sim_ckp_crash` (flushed records lost) |
 | 4 ABORTNOUNDO | `__txn_abort` skips the undo rollback pass | `test_sim_abort_atomic` (aborted changes left; recovery errors) |
 | 5 CKPBADLSN | `__txn_checkpoint` records a wrong (too-forward) checkpoint LSN | `test_sim_ckp_lsn` (post-ckp committed txns lost) |
+| 10 NOWAIT | `__log_flush_int` lets a commit succeed without waiting for the flush in progress | `gc_powercut` (acknowledged commits lost) |
 
 Measured: **all five caught at K=1**. A normal build (`DB_DST_INJECT_BUG`
-undefined) compiles all nine out; every scenario passes and the OFF library
+undefined) compiles all ten out; every scenario passes and the OFF library
 exports **0** `__db_sim_*` symbols.
 
 Sweep a scenario over many seeds (from the build dir):

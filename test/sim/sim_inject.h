@@ -111,6 +111,14 @@
  *	                   recovery is interrupted and re-run -- the
  *	                   convergence invariant (final state must equal the
  *	                   clean-recovery reference) fires.
+ *	 10  NOWAIT    -- src/log/log_put.c __log_flush_int returns success to
+ *	                   a commit that finds another thread's flush in
+ *	                   progress, instead of making it wait for one that
+ *	                   covers its record.  The fsyncs themselves still
+ *	                   happen, so unlike bug 1 this takes commits that wait
+ *	                   for each other to notice.  gc_powercut's "every
+ *	                   acknowledged commit survives a power cut" invariant
+ *	                   fires.
  *
  *	When you add a safety invariant, add a bug id here, plant it at the
  *	real site, and add a case to scripts/dst-bug-inject.sh so DST must
@@ -140,5 +148,6 @@
 #define DB_DST_BUG_SYNCSKIP    7   /* mp_sync.c: skip a single-file sync's fsync */
 #define DB_DST_BUG_LOGWRITEIGNORE 8 /* log_put.c: ignore a log-write error */
 #define DB_DST_BUG_RECINITNOSTAMP 9 /* db_rec.c: skip a pg_init redo's LSN stamp */
+#define DB_DST_BUG_NOWAIT      10  /* log_put.c: do not wait for a flush */
 
 #endif /* !_DB_SIM_INJECT_H_ */

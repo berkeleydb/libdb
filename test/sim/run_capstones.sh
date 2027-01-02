@@ -29,6 +29,18 @@ tests=$(awk '$1 == "sim" && $1 !~ /^#/ { print $2 }' "$MANIFEST")
 rc=0
 for t in $tests; do
 	echo "--- $t ---"
+	# A gate is a script.  It builds its own libraries, one of them with a
+	# planted bug, and applies the time limit to each run.
+	if [ -f "$HERE/$t.sh" ]; then
+		if sh "$HERE/$t.sh"; then
+			hi_emit "$t" pass
+		else
+			echo "run_capstones.sh: $t FAILED"
+			hi_emit "$t" fail
+			rc=1
+		fi
+		continue
+	fi
 	# A build failure is a FAIL verdict, not a silent skip: a capstone that
 	# no longer compiles is exactly a test that stopped running.
 	if ! make "$t"; then

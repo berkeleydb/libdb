@@ -12,6 +12,46 @@ in one process and across processes; fsyncs per commit fall far below 1 as
 threads rise; and the write-path ceiling is the serial log-append latch, not the
 flush — exactly as the packets predicted.
 
+## Correction (2027-01): what the two gates exercise
+
+`gc-durability-gate.sh` and `gc-adversarial-gate.sh` show that an acknowledged
+commit has been flushed.  They hardly show that a commit _waits_ for a flush
+that another thread is doing, which is the part of group commit that can go
+wrong.  Their threads insert neighboring keys, and the page lock is held until
+the commit is durable, so most of the commits run one at a time.
+
+Measured with planted bug 10 (NOWAIT), where a commit that finds a flush in
+progress succeeds without waiting, and with a counter of waiting commits in an
+unmodified library:
+
+| Test | Runs with bug 10 | Lost commit found | Unmodified runs counted | Without a waiter | Waiters in all |
+|---|---:|---:|---:|---:|---:|
+| `test_sim_group_commit` | 60 | 0 | 60 | 55 | 9 |
+| `test_sim_gc_ordering` | 40 | 0 | 40 | 40 | 0 |
+| `test_sim_gc_mixed` | 200 | 12 | 40 | 33 | 69 |
+| `test_sim_gc_fault eio` | 30 | 0 | 30 | 30 | 0 |
+| `test_sim_gc_fault stall` | 10 | 0 | 10 | 0 | 492 |
+| `run_gc_multiproc.sh` | 40 | 13 | not counted | | |
+| `gc_powercut` (new) | 24 | 24 | 24 | 0 | 82,865 |
+
+Half of the runs were on x86_64 (c7i.2xlarge) and half on aarch64 (c7g.2xlarge),
+with the gates' own seeds and crash points.  The table leaves out 40 runs of
+`test_sim_gc_mixed` and 10 of `run_gc_multiproc.sh` with the bug, which failed 1
+and 2 times, because the reason for the failure was not recorded.
+`run_gc_multiproc.sh` passed 40 of 40 times without the bug.  A separate run on
+another x86_64 host agrees: there the adversarial gate had 163 to 625 waiters in
+each pass, and noticed a bug of this kind in 2 of 5 passes, both times in
+`test_sim_gc_mixed`.
+
+The bug these gates plant (1, NODURABLE) skips the fsync itself.  It is caught
+without any waiter, so catching it says nothing about them.
+
+`gc-powercut-gate.sh` covers the waiters.  Each of its threads has leaf pages
+of its own, a run needs a minimum number of commits that relied on another
+thread's flush, and the gate has to catch bug 10.  v2027.01.01 passes it, so
+the verdict above stands, but the gates described below are not the proof of
+it.  A change to the waiter path has to pass the new gate.
+
 ## What was already there (not rebuilt)
 
 libdb has a mature Deterministic Simulation Testing suite (`test/sim/`,
@@ -67,8 +107,9 @@ commits across 6 processes all survived**.
   is false for every follower whose record needed that flush — none is woken
   for success; the first gets the `DB_COMMIT_FLUSH` baton. A follower woken
   without coverage re-tests `ALREADY_FLUSHED` and flushes for itself. The test
-  makes the whole process fail persistently and crashes, so any follower that
-  lied would lose its acked commit.
+  makes the whole process fail persistently and crashes, so a follower that
+  lied would lose its acked commit.  But no run of it that was counted had a
+  follower (see the correction above), so this rests on reading the code.
 - The multi-process test is the only one exercising the cross-process
   `lp->commits` queue, where the follower's `mtx_txnwait` is a
   `PTHREAD_PROCESS_SHARED` mutex and the leader whose fsync wakes it is a
