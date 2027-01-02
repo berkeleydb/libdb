@@ -32,9 +32,16 @@ rl_compile "$_HERE/rep_client_truncate.c" "$BUILD/rep_client_truncate" || {
 	exit 1
 }
 
+types="btree hash remove rename"
+want=15
+if grep -q '^#define HAVE_HEAP 1' "$BUILD/db_config.h"; then
+	types="$types heap"
+	want=16
+fi
+
 fail=0
 ran=0
-for type in btree hash remove rename; do
+for type in $types; do
 	for n in 1 2 3 4 5; do
 		rl_fresh_home "$HOME_DIR"
 		run_with_timeout "$TIMEOUT" \
@@ -50,7 +57,7 @@ for type in btree hash remove rename; do
 	done
 done
 
-if [ "$fail" -eq 0 ] && [ "$ran" -ge 15 ]; then
+if [ "$fail" -eq 0 ] && [ "$ran" -ge "$want" ]; then
 	echo "run_rep_client_truncate.sh: PASS ($ran kill points)"
 else
 	echo "run_rep_client_truncate.sh: FAIL ($ran kill points)"
