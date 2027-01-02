@@ -23,7 +23,7 @@ CFLAGS="${CFLAGS:-} -I$_HERE/../../src"
 rl_compile "$_HERE/heap_gaps.c" "$BUILD/heap_gaps" || exit 1
 
 fail=0
-for c in handle region abort snap low crash other rollback hole kill delete bulk notdur redo; do
+for c in handle region abort snap low crash other rollback hole kill delete bulk notdur redo redo2; do
 	rl_fresh_home "$HOME_DIR"
 	run_with_timeout "$TIMEOUT" "$BUILD/heap_gaps" \
 	    "$HOME_DIR" "$c" > "$BUILD/heap_gaps.out" 2>&1
