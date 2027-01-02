@@ -2097,8 +2097,16 @@ next_region:	region_pgno += HEAP_REGION_SIZE(dbp) + 1;
 			if ((ret = __db_lget(dbc, LCK_ALWAYS, meta_pgno,
 			    DB_LOCK_WRITE, 0, &meta_lock)) != 0)
 				goto pg_err;
-			ACQUIRE_CUR(dbc, DB_LOCK_WRITE,
-			    data_pgno, 0, DB_MPOOL_CREATE, ret);
+			/*
+			 * Do not extend the file for the page yet.  The region
+			 * can turn out to be gone below, and then another page
+			 * is used.
+			 */
+			ACQUIRE_CUR(dbc, DB_LOCK_WRITE, data_pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND) {
+				cp->pgno = PGNO_INVALID;
+				ret = 0;
+			}
 			/*
 			 * We can race, having read this page when it was
 			 * less than last_pgno but now an aborted
@@ -2127,7 +2135,8 @@ pg_err:				if (p != 0) {
 				goto err;
 			}
 			/* Check if we lost a race. */
-			if (PGNO(cp->page) != PGNO_INVALID) {
+			if (cp->page != NULL &&
+			    PGNO(cp->page) != PGNO_INVALID) {
 				if ((ret = __LPUT(dbc, meta_lock)) != 0)
 					goto err;
 				goto check;
