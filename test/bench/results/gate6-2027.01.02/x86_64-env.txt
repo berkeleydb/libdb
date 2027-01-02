@@ -1,0 +1,18 @@
+Linux 6.1.0-61-cloud-amd64 x86_64
+CPU(s):                                  128
+Model name:                              Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+Thread(s) per core:                      1
+Socket(s):                               2
+CPU(s) scaling MHz:                      31%
+L3 cache:                                108 MiB (2 instances)
+NUMA node(s):                            2
+NUMA node0 CPU(s):                       0-31
+NUMA node1 CPU(s):                       32-63
+cc (Debian 12.2.0-14+deb12u1) 12.2.0
+governor performance
+no_turbo 1
+smt off
+thp always [madvise] never
+numa_balancing 0
+/dev/nvme0n1   xfs   1.8T   18G  1.8T   1% /data1
+MemTotal:       263934208 kB

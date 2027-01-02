@@ -1,0 +1,16 @@
+Linux 6.1.0-61-cloud-arm64 aarch64
+CPU(s):                                  64
+Model name:                              Neoverse-V1
+Thread(s) per core:                      1
+Socket(s):                               1
+L3 cache:                                32 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-63
+cc (Debian 12.2.0-14+deb12u1) 12.2.0
+governor none
+no_turbo none
+smt notimplemented
+thp always [madvise] never
+numa_balancing 0
+/dev/nvme0n1   xfs   1.8T   18G  1.8T   1% /data1
+MemTotal:       131647352 kB

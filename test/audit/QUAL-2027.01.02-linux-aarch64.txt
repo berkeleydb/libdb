@@ -1,0 +1,42 @@
+# v2027.01.02 qualification: linux-aarch64
+# base v2027.01.01; tiers and new runners on ee1a08188, whose src/, util/ and lang/ equal the release commit's
+
+dev: ee1a08188 test: make the three new runners executable
+dev: signature base 0x7bfdcf1b, now 0x7bfdcf1b; symbols removed 0, added 1
+## new runners: base must fail, fixed must pass
+  dev run_txn_child_mvcc_mtx: base rc 1, fixed rc 0
+  dev run_heap_gaps: base rc 1, fixed rc 0
+  dev run_hash_compact_redo: base rc 1, fixed rc 0
+  dev run_rep_client_truncate: base rc 1, fixed rc 0
+  dev run_txn_remove_nosync: base rc 1, fixed rc 0
+## db tier
+  dev rel: rc=0 runners=86 pass=78 skip=8 fail=0  02:47:28
+  dev diag: rc=0 runners=86 pass=78 skip=8 fail=0  03:07:03
+  dev comp: rc=0 runners=86 pass=78 skip=8 fail=0  03:28:51
+## new runners under ASan+UBSan
+  dev run_txn_child_mvcc_mtx: rc 0 reports 0
+  dev run_heap_gaps: rc 0 reports 0
+  dev run_hash_compact_redo: rc 0 reports 0
+  dev run_rep_client_truncate: rc 0 reports 0
+  dev run_txn_remove_nosync: rc 0 reports 0
+## Tcl (--enable-diagnostic --enable-test)
+  dev Tcl: 110 of 119 pass; not passed: fop001 fop003 fop006 fop007 fop008 sdb017 sdb018 sdb019 sdb020  05:04:13
+
+## the release branch as pushed (7f0f50e18)
+r27 7f0f50e18 release: libdb 2027.01.02 (draft, for CI) | libdb 2027.01.02 (January 2, 2027) | 0x7bfdcf1b | libdb-2026.1.so | warnings 0
+  r27 rc 0 run_handle_sizes.sh: PASS
+  r27 rc 0 run_txn_child_mvcc_mtx.sh: PASS
+  r27 rc 0 run_heap_gaps.sh: PASS
+  r27 rc 0 run_hash_compact_redo.sh: PASS
+  r27 rc 0 run_rep_client_truncate.sh: PASS (18 kill points)
+  r27 rc 0 run_txn_remove_nosync.sh: PASS (29 crashes)
+  r27 rc 0 run_rep_vote_table.sh: PASS
+  r27 rc 0 run_txn_detail_recycle.sh: PASS
+
+## gate 8, test/soak/run.sh
+s27 7f0f50e18 N=2000 rc 0 06:42:42 5 workload(s) run, 0 unexpected outcome(s)
+s27 7f0f50e18 N=20000 rc 0 06:43:31 5 workload(s) run, 0 unexpected outcome(s)
+sb27 v2027.01.01 N=2000 rc 0 06:45:54 5 workload(s) run, 0 unexpected outcome(s)
+
+## run_si_sweep.sh as pushed
+dev-fixed rc 0  run_si_sweep.sh: PASS
