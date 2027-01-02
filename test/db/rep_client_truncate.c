@@ -27,7 +27,10 @@
  *	removes the first one, or it renames a database.  The client must end
  *	up with all of the transaction or with nothing of it.
  *
- * usage: rep_client_truncate <home> btree|hash|remove|rename <n>
+ *	And it goes for a DB->truncate of a heap, which shortens the file too.
+ *	That transaction also copies the records first.
+ *
+ * usage: rep_client_truncate <home> btree|hash|remove|rename|heap <n>
  * Exit 0 = PASS, 3 = the client changes files fewer than n times.
  */
 #include <sys/types.h>
@@ -233,17 +236,39 @@ record(int i, DBT *key, DBT *data)
 	data->size = sizeof(dbuf);
 }
 
-/* Copy the database and remove it, or rename it. */
+/* Fill a heap.  It has no deleted records, and its keys are of no interest. */
+static void
+load_heap(DB *db)
+{
+	DBT data, key;
+	DB_HEAP_RID rid;
+	int i;
+
+	for (i = 0; i < NRECS; i++) {
+		record(i, &key, &data);
+		memset(&key, 0, sizeof(key));
+		key.data = &rid;
+		key.ulen = sizeof(rid);
+		key.flags = DB_DBT_USERMEM;
+		CK(db->put(db, NULL, &key, &data, DB_APPEND));
+	}
+}
+
+/* Copy the database and remove or truncate it, or rename it. */
 static void
 remove_or_rename(DB *db, DB *newdb)
 {
 	DB_ENV *env;
 	DB_TXN *txn;
 	DBT data, key;
+	DBTYPE type;
+	u_int32_t removed;
 	int i;
 
 	env = envs[MASTER];
-	CK(db->close(db, 0));
+	CK(db->get_type(db, &type));
+	if (type != DB_HEAP)
+		CK(db->close(db, 0));
 	CK(env->txn_begin(env, NULL, &txn, 0));
 	if (newdb == NULL)
 		CK(env->dbrename(env, txn, DBFILE, NULL, NEWFILE, 0));
@@ -252,7 +277,10 @@ remove_or_rename(DB *db, DB *newdb)
 			record(i, &key, &data);
 			CK(newdb->put(newdb, txn, &key, &data, 0));
 		}
-		CK(env->dbremove(env, txn, DBFILE, NULL, 0));
+		if (type == DB_HEAP)
+			CK(db->truncate(db, txn, &removed, 0));
+		else
+			CK(env->dbremove(env, txn, DBFILE, NULL, 0));
 	}
 	CK(txn->commit(txn, 0));
 }
@@ -266,9 +294,11 @@ child(const char *what, int n)
 	DBT data, key;
 	DBTYPE type;
 	char cmd[3200];
-	int i;
+	int copies, i;
 
-	type = strcmp(what, "hash") == 0 ? DB_HASH : DB_BTREE;
+	type = strcmp(what, "hash") == 0 ? DB_HASH :
+	    strcmp(what, "heap") == 0 ? DB_HEAP : DB_BTREE;
+	copies = type == DB_HEAP || strcmp(what, "remove") == 0;
 	CK(db_env_set_func_ftruncate(truncate_and_die));
 	CK(db_env_set_func_unlink(unlink_and_die));
 	CK(db_env_set_func_rename(rename_and_die));
@@ -278,18 +308,21 @@ child(const char *what, int n)
 	env = envs[MASTER];
 	CK(env->rep_start(env, NULL, DB_REP_MASTER));
 	db = db_open(DBFILE, type);
-	for (i = 0; i < NRECS; i++) {
-		record(i, &key, &data);
-		CK(db->put(db, NULL, &key, &data, 0));
-	}
-	for (i = 0; i < NRECS; i++)
+	if (type == DB_HEAP)
+		load_heap(db);
+	else
+		for (i = 0; i < NRECS; i++) {
+			record(i, &key, &data);
+			CK(db->put(db, NULL, &key, &data, 0));
+		}
+	for (i = 0; type != DB_HEAP && i < NRECS; i++)
 		if (i % KEEP != 0) {
 			record(i, &key, &data);
 			CK(db->del(db, NULL, &key, 0));
 		}
 	CK(db->close(db, 0));
-	if (strcmp(what, "remove") == 0) {
-		db = db_open(NEWFILE, type);
+	if (copies) {
+		db = db_open(NEWFILE, DB_BTREE);
 		CK(db->close(db, 0));
 	}
 	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
@@ -321,12 +354,12 @@ child(const char *what, int n)
 	deliver();
 
 	db = db_open(DBFILE, type);
-	newdb = strcmp(what, "remove") == 0 ? db_open(NEWFILE, type) : NULL;
+	newdb = copies ? db_open(NEWFILE, DB_BTREE) : NULL;
 	deliver();
 	CK(envs[CLIENT]->log_flush(envs[CLIENT], NULL));
 	CK(envs[CLIENT]->memp_sync(envs[CLIENT], NULL));
 
-	if (strcmp(what, "remove") == 0 || strcmp(what, "rename") == 0)
+	if (copies || strcmp(what, "rename") == 0)
 		remove_or_rename(db, newdb);
 	else {
 		memset(&stats, 0, sizeof(stats));
@@ -338,6 +371,25 @@ child(const char *what, int n)
 	_exit(3);
 }
 
+/* Count the records of a heap with a scan. */
+static int
+count_heap(DB *db)
+{
+	DBC *dbc;
+	DBT data, key;
+	int n, ret;
+
+	CK(db->cursor(db, NULL, &dbc, 0));
+	memset(&key, 0, sizeof(key));
+	memset(&data, 0, sizeof(data));
+	for (n = 0; (ret = dbc->get(dbc, &key, &data, DB_NEXT)) == 0; n++)
+		;
+	if (ret != DB_NOTFOUND)
+		fprintf(stderr, "FAIL: scan: %s\n", db_strerror(ret));
+	CK(dbc->close(dbc));
+	return (n);
+}
+
 /*
  * Count the records that were kept, and verify the file.  Return -1 if there
  * is no such database.
@@ -347,6 +399,7 @@ count(DB_ENV *env, const char *name)
 {
 	DB *db;
 	DBT data, key;
+	DBTYPE type;
 	char path[1100];
 	int i, n, ret;
 
@@ -356,7 +409,9 @@ count(DB_ENV *env, const char *name)
 
 	CK(db_create(&db, env, 0));
 	CK(db->open(db, NULL, name, NULL, DB_UNKNOWN, DB_AUTO_COMMIT, 0));
-	for (i = n = 0; i < NRECS; i += KEEP) {
+	CK(db->get_type(db, &type));
+	n = type == DB_HEAP ? count_heap(db) : 0;
+	for (i = 0; type != DB_HEAP && i < NRECS; i += KEEP) {
 		record(i, &key, &data);
 		memset(&data, 0, sizeof(data));
 		if ((ret = db->get(db, NULL, &key, &data, 0)) == 0)
@@ -390,6 +445,8 @@ check(const char *what)
 		ok = (old == all && new == 0) || (old == -1 && new == all);
 	else if (strcmp(what, "rename") == 0)
 		ok = (old == all && new == -1) || (old == -1 && new == all);
+	else if (strcmp(what, "heap") == 0)
+		ok = (old == NRECS && new == 0) || (old == 0 && new == all);
 	else
 		ok = old == all;
 	if (!ok) {
