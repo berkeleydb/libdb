@@ -521,6 +521,45 @@ __heapc_destroy(dbc)
 }
 
 /*
+ * __heap_past_end --
+ *	Is a page that does not exist past the end of the file?  If not, pages
+ * with records can follow it: appenders move to the next region before they
+ * have used all of this one, and a transaction that aborts takes back the
+ * pages it created, also if another transaction has created later ones.
+ *
+ * A snapshot can be older than a DB->truncate that has shortened the file, so
+ * there the metadata page that the snapshot sees has the last page.
+ *
+ * PUBLIC: int __heap_past_end __P((DBC *, db_pgno_t));
+ */
+int
+__heap_past_end(dbc, pgno)
+	DBC *dbc;
+	db_pgno_t pgno;
+{
+	DB *dbp;
+	HEAPMETA *meta;
+	db_pgno_t last_pgno, meta_pgno;
+
+	dbp = dbc->dbp;
+	(void)__memp_get_last_pgno(dbp->mpf, &last_pgno);
+	if (pgno <= last_pgno)
+		return (0);
+
+	if (MULTIVERSION(dbp) &&
+	    dbc->txn != NULL && F_ISSET(dbc->txn, TXN_SNAPSHOT)) {
+		meta_pgno = PGNO_BASE_MD;
+		if (__memp_fget(dbp->mpf, &meta_pgno,
+		    dbc->thread_info, dbc->txn, 0, &meta) != 0)
+			return (1);
+		last_pgno = meta->dbmeta.last_pgno;
+		(void)__memp_fput(dbp->mpf,
+		    dbc->thread_info, meta, dbc->priority);
+	}
+	return (pgno > last_pgno);
+}
+
+/*
  * __heapc_get --
  *	Get using a cursor (heap).
  */
@@ -608,6 +647,12 @@ first:		pgno = FIRST_HEAP_DPAGE;
 		while (!found) {
 			/* Put old lock/page and get the new lock/page */
 			ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND &&
+			    !__heap_past_end(dbc, pgno)) {
+				ret = 0;
+				pgno++;
+				continue;
+			}
 			if (ret != 0 ) {
 				if (ret == DB_PAGE_NOTFOUND)
 					ret = DB_NOTFOUND;
@@ -674,6 +719,11 @@ last:		pgno = PGNO_BASE_MD;
 
 			/* Put old lock/page and get the new lock/page. */
 			ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND) {
+				ret = 0;
+				pgno--;
+				continue;
+			}
 			if (ret != 0)
 				goto err;
 			dpage = (HEAPPG *)cp->page;
@@ -730,6 +780,12 @@ last:		pgno = PGNO_BASE_MD;
 
 				/* Put current page/lock and get next one */
 				ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+				if (ret == DB_PAGE_NOTFOUND &&
+				    !__heap_past_end(dbc, pgno)) {
+					ret = 0;
+					cp->pgno = pgno;
+					continue;
+				}
 				if (ret != 0) {
 					/* Beyond last page? */
 					if (ret == DB_PAGE_NOTFOUND)
@@ -819,6 +875,11 @@ last:		pgno = PGNO_BASE_MD;
 				}
 				/* Put current page/lock and get prev page. */
 				ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+				if (ret == DB_PAGE_NOTFOUND) {
+					ret = 0;
+					cp->pgno = pgno;
+					continue;
+				}
 				if (ret != 0)
 					goto err;
 
