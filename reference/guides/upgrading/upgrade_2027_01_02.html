@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!--
+  libdb docs page shell. This ONE template replaces the per-page DocBook
+  boilerplate (navheader, libver, generator meta, the stylesheet link,
+  Prev/Next tables) that used to be hard-coded into every one of the 2703
+  generated HTML files. Placeholders ({{name}}) are filled by build.py.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading to libdb 2027.01.02 — Berkeley DB 2027.01.02</title>
+  <style>
+    :root { --fg:#1a1a1a; --muted:#666; --link:#0b5; --border:#ddd; --code:#f5f5f5; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.6 -apple-system, system-ui, "Segoe UI", sans-serif;
+           color: var(--fg); max-width: 52rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    header.site { border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.5rem;
+                  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    header.site .brand { font-weight: 700; font-size: 1.1rem; }
+    header.site .ver { color: var(--muted); font-size: .85rem; }
+    nav.crumbs { font-size: .85rem; margin-bottom: 1.5rem; }
+    nav.crumbs a { color: var(--link); }
+    h1 { font-size: 1.7rem; } h2 { font-size: 1.3rem; margin-top: 2rem;
+         border-bottom: 1px solid var(--border); padding-bottom: .2rem; }
+    h3 { font-size: 1.05rem; } code { background: var(--code); padding: .1em .3em; border-radius: 3px; }
+    pre { background: var(--code); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px;
+          border: 1px solid var(--border); }
+    pre code { background: none; padding: 0; }
+    a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+    table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; }
+    footer.site { border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem;
+                  color: var(--muted); font-size: .8rem; }
+    nav.pager { display: flex; justify-content: space-between; margin-top: 2rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header class="site">
+    <span class="brand"><a href="../../index.html">Berkeley DB</a> Reference</span>
+    <span class="ver">Version 2027.01.02</span>
+  </header>
+  <nav class="crumbs"><a href="../../index.html">Home</a> / guides / upgrading</nav>
+  <main>
+<h2 id="upgrading-to-libdb-20270102">Upgrading to libdb 2027.01.02</h2>
+<p>libdb 2027.01.02 is a regular release from <code>master</code>. It follows 2027.01.01 and contains fixes only, most of them for lost or damaged data. <strong>We recommend it to everyone who uses 2027.01.01 or an earlier release.</strong></p>
+<p><strong>From 2027.01.01 no upgrade procedure is needed.</strong> The shared-memory region format, the database and log formats, the handle sizes, the compatibility level (2026.1) and the soname (<code>libdb-2026.1</code>) are the same. From an older release, follow <a href="upgrade_2027_01_01.html">Upgrading to libdb 2027.01.01</a>.</p>
+<p>Processes of both releases can share an environment. The fixes only protect what a process of this release does, so replace the library everywhere. On a replication group, upgrade the clients too.</p>
+<h3 id="build-signatures">Build signatures</h3>
+<p>Values from <code>dist/env_sig_print.sh</code>. They are the same in 2027.01.01 and 2027.01.02.</p>
+<table>
+<thead>
+<tr>
+<th>Platform (default <code>configure</code>)</th>
+<th>Signature</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 (Debian 12, gcc)</td>
+<td><code>0xc99d9313</code></td>
+</tr>
+<tr>
+<td>Linux aarch64 (Debian 12, gcc)</td>
+<td><code>0x7bfdcf1b</code></td>
+</tr>
+<tr>
+<td>FreeBSD x86_64 (14.5, clang)</td>
+<td><code>0xa8655c0a</code></td>
+</tr>
+<tr>
+<td>FreeBSD aarch64 (14.5, clang)</td>
+<td><code>0xa8655c0a</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="if-one-of-these-problems-has-already-happened">If one of these problems has already happened</h3>
+<ul>
+<li><strong>Recovery fails each time with <code>DB_RUNRECOVERY</code> after a <code>DB-&gt;truncate</code> of a heap:</strong> open the environment with this release and <code>DB_RECOVER</code>. Keep its databases and logs until then.</li>
+<li><strong>A hash database fails <code>DB-&gt;verify</code> after <code>DB-&gt;compact</code>:</strong> stop writing to it. Copy it with <code>db_dump</code> and <code>db_load</code> into a new file. Do not use <code>db_dump -R</code>, which brings back deleted records, and do not compact it again.</li>
+<li><strong>A replication client applied a <code>DB-&gt;compact</code> of a hash database:</strong> run <code>DB-&gt;verify</code> on the client's file. If it fails, copy the client again from the master.</li>
+<li><strong>Records that a crash or a <code>DB-&gt;truncate</code> has already lost</strong> do not come back with the upgrade. Restore them from a backup.</li>
+</ul>
+<h3 id="fixed-heap-databases">Fixed: heap databases</h3>
+<p>All of these are in Berkeley DB 5.3.28 too. Test: <code>test/db/run_heap_gaps.sh</code>.</p>
+<ul>
+<li><strong>Committed records were lost when the process or the system died during <code>DB-&gt;truncate</code>.</strong> The file was shortened before the log that could bring the records back was on disk.</li>
+<li><strong>Recovery could fail every time after a committed <code>DB-&gt;truncate</code>.</strong> This happened when the process or the system died before the next checkpoint.</li>
+<li><strong>After a crash, records that a committed <code>DB-&gt;truncate</code> had removed could come back.</strong></li>
+<li><strong>Appends at the same time as <code>DB-&gt;truncate</code> could lose records, damage the database, or crash.</strong> <code>DB-&gt;truncate</code> could also return success although it could not lock a page. It now returns the error, and changes nothing until it has every lock.</li>
+<li><strong>Scans, <code>DB-&gt;stat</code>, <code>DB-&gt;truncate</code> and <code>db_dump</code> on a live environment missed records, without an error.</strong> This happened after several threads had appended, or when a handle appended after its own <code>DB-&gt;truncate</code>.</li>
+<li><strong>Bulk cursor reads skipped records after deletes,</strong> and could return data that is not a record. <code>heap_nrecs</code> from <code>DB-&gt;stat</code> was too low.</li>
+<li><strong>An append could crash</strong> when another transaction that had created a region was rolled back.</li>
+<li><strong><code>DB-&gt;verify</code> and <code>DB_ENV-&gt;dbbackup()</code> failed on a sound database</strong> in which a region had been skipped.</li>
+</ul>
+<h3 id="fixed-hash-databases">Fixed: hash databases</h3>
+<p>Both are in Berkeley DB 5.3.28 too. Test: <code>test/db/run_hash_compact_redo.sh</code>.</p>
+<ul>
+<li><strong><code>DB-&gt;compact</code> with <code>DB_FREE_SPACE</code> could crash the process,</strong> for example with 4 KB pages and records of 800 to 960 bytes.</li>
+<li><strong>Records appeared twice and <code>DB-&gt;verify</code> failed after such a compact was redone.</strong> This happened after a crash, when a hot backup was rolled forward, and on replication clients without any crash. Further writes could make records unreachable by key.</li>
+</ul>
+<h3 id="fixed-replication-clients-and-removed-databases">Fixed: replication clients and removed databases</h3>
+<p>These are in Berkeley DB 5.3.28 too. Tests: <code>test/db/run_rep_client_truncate.sh</code> and <code>test/db/run_txn_remove_nosync.sh</code>.</p>
+<ul>
+<li><strong>A replication client could lose records if it died while it applied a <code>DB-&gt;compact</code>, a <code>DB-&gt;truncate</code> of a heap, or the removal or rename of a database.</strong> It changed the file before its own log was on disk.</li>
+<li><strong>A database could be gone, and the rest of its transaction rolled back,</strong> after <code>DB_ENV-&gt;dbremove()</code> in a transaction that committed with <code>DB_TXN_NOSYNC</code> or <code>DB_TXN_WRITE_NOSYNC</code>. Such a commit is now written to disk.</li>
+</ul>
+<h3 id="fixed-child-transactions">Fixed: child transactions</h3>
+<ul>
+<li><strong>Each child transaction leaked a mutex once a <code>DB_MULTIVERSION</code> database had been written.</strong> After about 1,280 of them writes failed with <code>ENOMEM</code>, and no other process could open the environment until recovery. This affects 2026.10.6 and later. Test: <code>test/db/run_txn_child_mvcc_mtx.sh</code>.</li>
+</ul>
+<h3 id="what-else-changes">What else changes</h3>
+<ul>
+<li><code>DB-&gt;truncate</code> of a heap writes the log to disk once more. Truncating 2,000,000 records took 1 to 2% longer. Appends from one thread are 1.2 to 1.6% slower.</li>
+<li>A transaction that removes a database writes its commit to disk, also if it asked for no sync.</li>
+<li>If the region page of a heap is missing for a reason other than <code>DB-&gt;truncate</code>, recovery finishes and <code>DB-&gt;verify</code> reports it. Recovery used to stop. After you recover a damaged heap database, run <code>DB-&gt;verify</code> on it.</li>
+</ul>
+<h3 id="known-issues">Known issues</h3>
+<ul>
+<li><code>DB-&gt;put</code> with a synchronous commit is about 4 to 13% slower than in 2026.12.26 at 8 threads, depending on the host. The operations listed as slower in 2027.01.01 are still slower. Both are planned for the next release.</li>
+<li>A recno database in an environment with locking but without transactions can lose records, or the environment can panic, when one thread puts a record far beyond the end while another appends. Use transactions or the Concurrent Data Store. Berkeley DB 5.3.28 does the same.</li>
+</ul>
+
+  </main>
+  <footer class="site">
+    <p>Copyright (c) 1990, 2013 Oracle and/or its affiliates. All rights reserved.</p>
+    <p>Berkeley DB 2027.01.02 — generated from Markdown source by <code>docs_src/build.py</code>.</p>
+  </footer>
+</body>
+</html>
