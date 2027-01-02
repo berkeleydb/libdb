@@ -12,6 +12,7 @@
 #include "dbinc/db_page.h"
 #include "dbinc/heap.h"
 #include "dbinc/lock.h"
+#include "dbinc/log.h"
 #include "dbinc/mp.h"
 
 /*
@@ -131,6 +132,14 @@ __heap_truncate(dbc, countp)
 	meta->dbmeta.last_pgno = PGNO_BASE_MD + 1;
 	meta->curregion = 1;
 	meta->nregions = 1;
+
+	/*
+	 * The file is shortened now, not when the transaction commits.  The
+	 * log has the only copy of the records from here on.
+	 */
+	if (DBC_LOGGING(dbc) &&
+	    (ret = __log_flush(dbp->env, &LSN(meta))) != 0)
+		goto err;
 
 	if ((ret = __memp_ftruncate(mpf, dbc->txn,
 	    dbc->thread_info, PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE)) != 0)

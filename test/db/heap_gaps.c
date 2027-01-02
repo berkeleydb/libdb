@@ -29,6 +29,7 @@
  *		to be created
  *	hole	a file with an empty page in place of a region page, as
  *		earlier releases could leave it
+ *	kill	the process dies in a transaction that has truncated the heap
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -602,6 +603,37 @@ case_hole(void)
 	close_and_verify();
 }
 
+/* Truncate in a transaction, and die before it ends. */
+static void
+truncate_child(int fd)
+{
+	DB_TXN *txn;
+	u_int32_t n;
+	int i;
+
+	(void)fd;
+	env_open(0);
+	for (i = 0; i < 3 * RSIZE; i++)
+		(void)append(db, NULL);
+	CK(env->txn_checkpoint(env, 0, 0, DB_FORCE));
+	CK(env->txn_begin(env, NULL, &txn, 0));
+	CK(db->truncate(db, txn, &n, 0));
+	(void)kill(getpid(), SIGKILL);
+}
+
+static void
+case_kill(void)
+{
+	int fd;
+
+	CK(db->close(db, 0));
+	CK(env->close(env, 0));
+	await(child(truncate_child, &fd), SIGKILL);
+	env_open(DB_RECOVER);
+	check(3 * RSIZE);
+	close_and_verify();
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -618,6 +650,7 @@ main(int argc, char *argv[])
 		{ "other", case_other },
 		{ "rollback", case_rollback },
 		{ "hole", case_hole },
+		{ "kill", case_kill },
 	};
 	size_t i;
 
