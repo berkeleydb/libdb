@@ -29,6 +29,7 @@ __heap_truncate(dbc, countp)
 	DB_LOCK lock, meta_lock;
 	DB_MPOOLFILE *mpf;
 	DBT log_dbt;
+	HEAP *h;
 	HEAPHDR *hdr;
 	HEAPMETA *meta;
 	HEAPPG *pg;
@@ -134,6 +135,11 @@ __heap_truncate(dbc, countp)
 	if ((ret = __memp_ftruncate(mpf, dbc->txn,
 	    dbc->thread_info, PGNO_BASE_MD + 1, MP_TRUNC_NOCACHE)) != 0)
 		goto err;
+
+	/* This handle's next append is to the start of the file. */
+	h = dbp->heap_internal;
+	h->curregion = FIRST_HEAP_RPAGE;
+	h->curpgindx = 0;
 
 	/* Create the first region. */
 	pgno = PGNO_BASE_MD + 1;
