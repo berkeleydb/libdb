@@ -21,6 +21,8 @@
  *	abort	a page that an abort took back, below a committed one
  *	snap	a gap, seen by a snapshot that is older than a DB->truncate
  *	low	a committed record on a page above the cache's last page number
+ *	crash	an append that has to start over in a region that an abort took
+ *		back, and finds the page that it had chosen gone too
  *
  * usage: heap_gaps <home> <case>
  * Exit 0 = PASS.
@@ -227,6 +229,27 @@ next_wait(uintmax_t *np)
 	++*np;
 }
 
+/* Get the metadata page's write lock for a transaction. */
+static void *
+lock_meta(void *arg)
+{
+	DB_LOCK lock;
+	DB_LOCK_ILOCK obj;
+	DB_TXN *txn;
+	DBT o;
+
+	txn = arg;
+	memset(&obj, 0, sizeof(obj));
+	memcpy(obj.fileid, db->fileid, DB_FILE_ID_LEN);
+	obj.pgno = PGNO_BASE_MD;
+	obj.type = DB_PAGE_LOCK;
+	memset(&o, 0, sizeof(o));
+	o.data = &obj;
+	o.size = sizeof(obj);
+	CK(env->lock_get(env, txn->id(txn), 0, &o, DB_LOCK_WRITE, &lock));
+	return (NULL);
+}
+
 /* One thread, no aborts, the default page and region size. */
 static void
 case_handle(void)
@@ -348,6 +371,56 @@ case_low(void)
 	check(3);
 }
 
+static void
+case_crash(void)
+{
+	DB_TXN *t1, *t3;
+	pthread_t t, l;
+	uintmax_t waits;
+	db_pgno_t c;
+
+	(void)append(db, NULL);
+
+	/*
+	 * t1 creates the second region and its first data page.  An appender
+	 * chooses the next page and waits for t1's metadata lock.  t3 queues
+	 * for that lock behind it.
+	 */
+	CK(env->txn_begin(env, NULL, &t1, 0));
+	expect("t1's page", (long)append_past_region(t1, REGION(1)),
+	    (long)REGION(2) + 1);
+	waits = lock_waits();
+	if (pthread_create(&t, NULL, appender, &c) != 0)
+		exit(2);
+	next_wait(&waits);
+	CK(env->txn_begin(env, NULL, &t3, 0));
+	if (pthread_create(&l, NULL, lock_meta, t3) != 0)
+		exit(2);
+	next_wait(&waits);
+
+	/*
+	 * After the abort the appender sees that the region is gone, lets go
+	 * of the lock, and waits behind t3 to create the region.
+	 */
+	CK(t1->abort(t1));
+	(void)pthread_join(l, NULL);
+	next_wait(&waits);
+
+	/*
+	 * t3 creates the region and the appender's page, and aborts too.  Its
+	 * last append leaves the handle's position on a region's first page,
+	 * where it was, so the appender tries the same page again.
+	 */
+	expect("t3's first page", (long)append(db, t3), (long)REGION(2) + 1);
+	expect("t3's second page", (long)append(db, t3), (long)REGION(2) + 2);
+	expect("t3's third page",
+	    (long)append_past_region(t3, REGION(2)), (long)REGION(3) + 1);
+	CK(t3->abort(t3));
+	(void)pthread_join(t, NULL);
+	printf("the appender used page %lu\n", (u_long)c);
+	check(2);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -360,6 +433,7 @@ main(int argc, char *argv[])
 		{ "abort", case_abort },
 		{ "snap", case_snap },
 		{ "low", case_low },
+		{ "crash", case_crash },
 	};
 	size_t i;
 
