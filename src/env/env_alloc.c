@@ -9,6 +9,7 @@
 #include "db_config.h"
 
 #include "db_int.h"
+#include "dbinc/txn.h"
 
 /*
  * Implement shared memory region allocation.  The initial list is a single
@@ -280,10 +281,7 @@ __env_alloc(infop, len, retp)
 
 	/* Find the first size queue that could satisfy the request. */
 	COMPQUIET(q, NULL);
-#ifdef HAVE_MMAP_EXTEND
-retry:
-#endif
-	SET_QUEUE_FOR_SIZE(head, q, i, total_len);
+retry:	SET_QUEUE_FOR_SIZE(head, q, i, total_len);
 
 #ifdef HAVE_STATISTICS
 	if (i >= DB_SIZE_Q_COUNT)
@@ -345,6 +343,13 @@ retry:
 		     (ret = __env_region_extend(env, infop)) == 0)
 			goto retry;
 #endif
+		/*
+		 * Recycled transaction details are free memory too.  Take them
+		 * back before failing, so that they can't keep space from the
+		 * other users of the environment region.
+		 */
+		if (F_ISSET(infop, REGION_SHARED) && __txn_detail_release(env))
+			goto retry;
 		STAT_INC_VERB(env, mpool, fail, head->failure, len, infop->id);
 		return (ret);
 	}

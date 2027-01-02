@@ -344,19 +344,19 @@ err:	if (buf != NULL)
  * __heap_create_region --
  * Create a region page
  *
- * PUBLIC: int __heap_create_region __P((DBC *, db_pgno_t));
+ * PUBLIC: int __heap_create_region __P((DBC *, db_pgno_t *));
  */
 int
-__heap_create_region(dbc, pgno)
+__heap_create_region(dbc, pgnop)
 	DBC *dbc;
-	db_pgno_t pgno;
+	db_pgno_t *pgnop;
 {
 	DB *dbp;
 	DB_LOCK meta_lock;
 	DB_MPOOLFILE *mpf;
 	HEAPMETA *meta;
 	HEAPPG *region;
-	db_pgno_t meta_pgno;
+	db_pgno_t meta_pgno, pgno;
 	int ret, t_ret;
 
 	LOCK_INIT(meta_lock);
@@ -372,6 +372,21 @@ __heap_create_region(dbc, pgno)
 	if ((ret = __memp_fget(mpf, &meta_pgno,
 	    dbc->thread_info, NULL, DB_MPOOL_DIRTY, &meta)) != 0) {
 		(void)__LPUT(dbc, meta_lock);
+		return (ret);
+	}
+
+	/*
+	 * Regions are only made in order.  The caller can ask for a later one
+	 * if DB->truncate or an abort has removed the region before it, perhaps
+	 * in another process.  Nothing has changed here, so the lock can go.
+	 */
+	pgno = *pgnop;
+	if (HEAP_REGION_NUM(dbp, pgno) > meta->nregions + 1) {
+		*pgnop = (meta->nregions - 1) *
+		    (HEAP_REGION_SIZE(dbp) + 1) + FIRST_HEAP_RPAGE;
+		ret = __memp_fput(mpf, dbc->thread_info, meta, dbc->priority);
+		if ((t_ret = __LPUT(dbc, meta_lock)) != 0 && ret == 0)
+			ret = t_ret;
 		return (ret);
 	}
 

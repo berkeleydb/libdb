@@ -41,7 +41,13 @@ __heap_backup(dbenv, dbp, ip, fp, handle, flags)
 		 * Immediately return the page, it makes error handling easier.
 		 */
 		if ((ret = __memp_fget(dbp->mpf,
-		    &chunk_pgno, ip, NULL, 0, &p)) != 0)
+		    &chunk_pgno, ip, NULL, 0, &p)) == DB_PAGE_NOTFOUND &&
+		    chunk_pgno != FIRST_HEAP_RPAGE) {
+			/* This region was never created: nothing is in it. */
+			ret = 0;
+			goto next;
+		}
+		if (ret != 0)
 			break;
 		high_pgno = p->high_pgno;
 		if ((ret = __memp_fput(dbp->mpf,
@@ -57,7 +63,7 @@ __heap_backup(dbenv, dbp, ip, fp, handle, flags)
 		    chunk_pgno == FIRST_HEAP_RPAGE ? 0 : chunk_pgno,
 		    high_pgno, fp, handle, flags)) != 0)
 			break;
-		chunk_pgno += HEAP_REGION_SIZE(dbp) + 1;
+next:		chunk_pgno += HEAP_REGION_SIZE(dbp) + 1;
 		if (chunk_pgno > max_pgno)
 			break;
 	}

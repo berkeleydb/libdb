@@ -1,0 +1,48 @@
+# v2026.10.7.5 qualification: freebsd-aarch64
+# base v2026.10.7.4; tiers and new runners on 988bc411d, whose src/, util/ and lang/ equal the release commit's
+
+lts: 988bc411d test: make the three new runners executable
+lts: signature base 0x56a06689, now 0x56a06689; symbols removed 0, added 3
+## new runners: base must fail, fixed must pass
+  lts run_txn_child_mvcc_mtx: base rc 1, fixed rc 0
+  lts run_heap_gaps: base rc 1, fixed rc 0
+  lts run_hash_compact_redo: base rc 1, fixed rc 0
+  lts run_rep_client_truncate: base rc 1, fixed rc 0
+  lts run_txn_remove_nosync: base rc 1, fixed rc 0
+## db tier
+  lts rel: rc=1 runners=54 pass=49 skip=4 fail=1  03:36:37
+    FAILED run_qam_extent_vrfy; by hand rc=0 run_qam_extent_vrfy.sh: PASS
+  lts diag: rc=1 runners=54 pass=49 skip=4 fail=1  04:38:49
+    FAILED run_qam_extent_vrfy; by hand rc=0 run_qam_extent_vrfy.sh: PASS
+  lts comp: rc=1 runners=54 pass=49 skip=4 fail=1  05:42:00
+    FAILED run_qam_extent_vrfy; by hand rc=0 run_qam_extent_vrfy.sh: PASS
+
+## the release branch as pushed (ad4c51d6e)
+r26 ad4c51d6e release: libdb 2026.10.7.5 (LTS patch, draft for C | libdb 2026.10.7.5 (January 2, 2027) | 0x56a06689 | libdb-2026.0.so | warnings 9
+  r26 rc 0 run_handle_sizes.sh: PASS
+  r26 rc 0 run_txn_child_mvcc_mtx.sh: PASS
+  r26 rc 0 run_heap_gaps.sh: PASS
+  r26 rc 0 run_hash_compact_redo.sh: PASS
+  r26 rc 0 run_rep_client_truncate.sh: PASS (18 kill points)
+  r26 rc 0 run_txn_remove_nosync.sh: PASS (29 crashes)
+  r26 rc 0 run_rep_vote_table.sh: PASS
+  r26 rc 0 run_txn_detail_recycle.sh: PASS
+
+## gate 8, test/soak/run.sh
+s26 ad4c51d6e N=2000 rc 0 06:44:55 5 workload(s) run, 0 unexpected outcome(s)
+s26 ad4c51d6e N=20000 rc 0 06:45:54 5 workload(s) run, 0 unexpected outcome(s)
+sb26 v2026.10.7.4 N=2000 rc 0 06:47:55 5 workload(s) run, 0 unexpected outcome(s)
+
+## .text, exported symbols, and the runners for #309 and #317: released base and release
+base ~/qf/blts/b-rel/.libs/libdb-2026.0.so .text 1064332 symbols 1848
+  base run_handle_sizes rc 0 | run_handle_sizes.sh: PASS
+  base run_txn_detail_recycle rc 1 | run_txn_detail_recycle.sh: FAIL search (exit 1)
+  base run_rep_vote_table rc 1 | run_rep_vote_table.sh: FAIL (exit 1)
+fixed ~/qf/lts/b-rel/.libs/libdb-2026.0.so .text 1066636 symbols 1851
+  fixed run_handle_sizes rc 0 | run_handle_sizes.sh: PASS
+  fixed run_txn_detail_recycle rc 0 | run_txn_detail_recycle.sh: PASS
+  fixed run_rep_vote_table rc 0 | run_rep_vote_table.sh: PASS
+
+## run_si_sweep.sh as pushed
+lts-base rc 1  case clear 20000: FAIL (exit 1); case onepart 20000: FAIL (exit 124); run_si_sweep.sh: FAIL
+lts-fixed rc 0  run_si_sweep.sh: PASS

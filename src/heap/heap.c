@@ -268,12 +268,18 @@ next_pg:
 		 * overlap.
 		 */
 		DB_ASSERT(dbp->env, (void *)np <= (void *)offp);
-	} while (++rid.indx < NUM_ENT(pg));
+	} while (++rid.indx <= HEAP_HIGHINDX(pg));
 
-	/* If we are off the page then try the next page. */
-	if (rid.indx >= NUM_ENT(pg)) {
-		rid.pgno++;
-		ACQUIRE_CUR(dbc, lock_type, rid.pgno, 0, 0, ret);
+	/*
+	 * If we are off the page then try the next page.  Pass over region
+	 * pages and pages without records.
+	 */
+	if (rid.indx > HEAP_HIGHINDX(pg)) {
+		do {
+			rid.pgno++;
+			ACQUIRE_CUR(dbc, lock_type, rid.pgno, 0, 0, ret);
+		} while (ret == 0 &&
+		    (TYPE(cp->page) != P_HEAP || NUM_ENT(cp->page) == 0));
 		if (ret == 0) {
 			cp->indx = 0;
 			goto next_pg;
@@ -521,6 +527,45 @@ __heapc_destroy(dbc)
 }
 
 /*
+ * __heap_past_end --
+ *	Is a page that does not exist past the end of the file?  If not, pages
+ * with records can follow it: appenders move to the next region before they
+ * have used all of this one, and a transaction that aborts takes back the
+ * pages it created, also if another transaction has created later ones.
+ *
+ * A snapshot can be older than a DB->truncate that has shortened the file, so
+ * there the metadata page that the snapshot sees has the last page.
+ *
+ * PUBLIC: int __heap_past_end __P((DBC *, db_pgno_t));
+ */
+int
+__heap_past_end(dbc, pgno)
+	DBC *dbc;
+	db_pgno_t pgno;
+{
+	DB *dbp;
+	HEAPMETA *meta;
+	db_pgno_t last_pgno, meta_pgno;
+
+	dbp = dbc->dbp;
+	(void)__memp_get_last_pgno(dbp->mpf, &last_pgno);
+	if (pgno <= last_pgno)
+		return (0);
+
+	if (MULTIVERSION(dbp) &&
+	    dbc->txn != NULL && F_ISSET(dbc->txn, TXN_SNAPSHOT)) {
+		meta_pgno = PGNO_BASE_MD;
+		if (__memp_fget(dbp->mpf, &meta_pgno,
+		    dbc->thread_info, dbc->txn, 0, &meta) != 0)
+			return (1);
+		last_pgno = meta->dbmeta.last_pgno;
+		(void)__memp_fput(dbp->mpf,
+		    dbc->thread_info, meta, dbc->priority);
+	}
+	return (pgno > last_pgno);
+}
+
+/*
  * __heapc_get --
  *	Get using a cursor (heap).
  */
@@ -608,6 +653,12 @@ first:		pgno = FIRST_HEAP_DPAGE;
 		while (!found) {
 			/* Put old lock/page and get the new lock/page */
 			ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND &&
+			    !__heap_past_end(dbc, pgno)) {
+				ret = 0;
+				pgno++;
+				continue;
+			}
 			if (ret != 0 ) {
 				if (ret == DB_PAGE_NOTFOUND)
 					ret = DB_NOTFOUND;
@@ -674,6 +725,11 @@ last:		pgno = PGNO_BASE_MD;
 
 			/* Put old lock/page and get the new lock/page. */
 			ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND) {
+				ret = 0;
+				pgno--;
+				continue;
+			}
 			if (ret != 0)
 				goto err;
 			dpage = (HEAPPG *)cp->page;
@@ -730,6 +786,12 @@ last:		pgno = PGNO_BASE_MD;
 
 				/* Put current page/lock and get next one */
 				ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+				if (ret == DB_PAGE_NOTFOUND &&
+				    !__heap_past_end(dbc, pgno)) {
+					ret = 0;
+					cp->pgno = pgno;
+					continue;
+				}
 				if (ret != 0) {
 					/* Beyond last page? */
 					if (ret == DB_PAGE_NOTFOUND)
@@ -819,6 +881,11 @@ last:		pgno = PGNO_BASE_MD;
 				}
 				/* Put current page/lock and get prev page. */
 				ACQUIRE_CUR(dbc, lock_type, pgno, 0, 0, ret);
+				if (ret == DB_PAGE_NOTFOUND) {
+					ret = 0;
+					cp->pgno = pgno;
+					continue;
+				}
 				if (ret != 0)
 					goto err;
 
@@ -1884,8 +1951,16 @@ find:	while ((ret = __memp_fget(mpf, &region_pgno,
 		    mpf, dbc->thread_info, rpage, dbc->priority)) != 0)
 			return (ret);
 
-		if ((ret = __heap_create_region(dbc, region_pgno)) != 0)
+		data_pgno = region_pgno;
+		if ((ret = __heap_create_region(dbc, &region_pgno)) != 0)
 			return (ret);
+		if (region_pgno != data_pgno) {
+			/* The regions before it are gone: use the last one. */
+			h->curregion = start_region = region_pgno;
+			h->curpgindx = 0;
+			max = HEAP_REGION_SIZE(dbp);
+			i = 0;
+		}
 	}
 
 	start = h->curpgindx;
@@ -2022,8 +2097,16 @@ next_region:	region_pgno += HEAP_REGION_SIZE(dbp) + 1;
 			if ((ret = __db_lget(dbc, LCK_ALWAYS, meta_pgno,
 			    DB_LOCK_WRITE, 0, &meta_lock)) != 0)
 				goto pg_err;
-			ACQUIRE_CUR(dbc, DB_LOCK_WRITE,
-			    data_pgno, 0, DB_MPOOL_CREATE, ret);
+			/*
+			 * Do not extend the file for the page yet.  The region
+			 * can turn out to be gone below, and then another page
+			 * is used.
+			 */
+			ACQUIRE_CUR(dbc, DB_LOCK_WRITE, data_pgno, 0, 0, ret);
+			if (ret == DB_PAGE_NOTFOUND) {
+				cp->pgno = PGNO_INVALID;
+				ret = 0;
+			}
 			/*
 			 * We can race, having read this page when it was
 			 * less than last_pgno but now an aborted
@@ -2052,7 +2135,8 @@ pg_err:				if (p != 0) {
 				goto err;
 			}
 			/* Check if we lost a race. */
-			if (PGNO(cp->page) != PGNO_INVALID) {
+			if (cp->page != NULL &&
+			    PGNO(cp->page) != PGNO_INVALID) {
 				if ((ret = __LPUT(dbc, meta_lock)) != 0)
 					goto err;
 				goto check;
@@ -2063,14 +2147,28 @@ pg_err:				if (p != 0) {
 		 * Before creating a new page in this region, check that the
 		 * region page still exists.  By this point, the transaction
 		 * that created the region must have aborted or committed,
-		 * because we now hold the metadata lock.  If we can't get the
-		 * latch, the page must exist.
+		 * because we now hold the metadata lock.  An abort leaves a
+		 * page of zeros if the region page was not the file's last.
+		 *
+		 * The region page can also be a new one, made after an abort
+		 * took back the one in which this page was recorded as used.
+		 * So record it again.
 		 */
-		ret = __memp_fget(mpf, &region_pgno,
-		    dbc->thread_info, NULL, DB_MPOOL_TRY, &rpage);
-		if (ret == DB_LOCK_NOTGRANTED)
-			ret = 0;
-		else if (ret != 0) {
+		if ((ret = __memp_fget(mpf, &region_pgno,
+		    dbc->thread_info, NULL, 0, &rpage)) == 0 &&
+		    TYPE(rpage) != P_IHEAP) {
+			ret = __memp_fput(mpf,
+			    dbc->thread_info, rpage, dbc->priority);
+			rpage = NULL;
+			if (ret == 0)
+				ret = DB_PAGE_NOTFOUND;
+		}
+		if (ret == 0 && data_pgno > rpage->high_pgno &&
+		    (ret = __memp_dirty(mpf, &rpage,
+		    dbc->thread_info, NULL, dbc->priority, 0)) == 0 &&
+		    data_pgno > rpage->high_pgno)
+			rpage->high_pgno = data_pgno;
+		if (ret != 0) {
 			/* 
 			 * Free up the metadata lock.  If this was an error
 			 * other than a missing region page, bail.
@@ -2085,6 +2183,7 @@ pg_err:				if (p != 0) {
 			 * on a different region.
 			 */
 			DISCARD(dbc, cp->page, cp->lock, 0, t_ret);
+			cp->pgno = PGNO_INVALID;
 			goto find;
 		} else
 			ret = __memp_fput(mpf,

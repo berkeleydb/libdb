@@ -1979,10 +1979,6 @@ next_page:
 		}
 		if (c_data != NULL)
 			c_data->compact_pages_free++;
-		if ((ret = __memp_fput(mpf,
-		    dbc->thread_info, prev_pagep, dbc->priority)) != 0)
-			goto err;
-		prev_pagep = NULL;
 	} else if (from_pgno != PGNO_INVALID)
 		prev_pagep = from_pagep;
 	else if ((ret = __memp_fput(mpf,

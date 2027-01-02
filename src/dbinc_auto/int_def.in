@@ -1045,6 +1045,7 @@
 #define	__ham_meta2pgset __ham_meta2pgset@DB_VERSION_UNIQUE_NAME@
 #define	__heapc_init __heapc_init@DB_VERSION_UNIQUE_NAME@
 #define	__heap_ditem __heap_ditem@DB_VERSION_UNIQUE_NAME@
+#define	__heap_past_end __heap_past_end@DB_VERSION_UNIQUE_NAME@
 #define	__heap_append __heap_append@DB_VERSION_UNIQUE_NAME@
 #define	__heap_pitem __heap_pitem@DB_VERSION_UNIQUE_NAME@
 #define	__heapc_dup __heapc_dup@DB_VERSION_UNIQUE_NAME@
@@ -2550,6 +2551,8 @@
 #define	__txn_id_set __txn_id_set@DB_VERSION_UNIQUE_NAME@
 #define	__txn_oldest_reader __txn_oldest_reader@DB_VERSION_UNIQUE_NAME@
 #define	__txn_reap_si_details __txn_reap_si_details@DB_VERSION_UNIQUE_NAME@
+#define	__txn_detail_free __txn_detail_free@DB_VERSION_UNIQUE_NAME@
+#define	__txn_detail_release __txn_detail_release@DB_VERSION_UNIQUE_NAME@
 #define	__txn_mvcc_mtx_free __txn_mvcc_mtx_free@DB_VERSION_UNIQUE_NAME@
 #define	__txn_add_buffer __txn_add_buffer@DB_VERSION_UNIQUE_NAME@
 #define	__txn_remove_buffer __txn_remove_buffer@DB_VERSION_UNIQUE_NAME@
