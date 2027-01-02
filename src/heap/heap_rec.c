@@ -320,16 +320,24 @@ __heap_trunc_meta_recover(env, dbtp, lsnp, op, info)
 		meta->curregion = argp->curregion;
 		meta->nregions = argp->nregions;
 		LSN(meta) = argp->pagelsn;
-	} else if (cmp_p == 0 && DB_REDO(op)) {
-		REC_DIRTY(mpf, ip, dbc->priority, &pagep);
-		/* last_pgno to 1 to account for region page */
-		meta->dbmeta.last_pgno = 1;
-		meta->dbmeta.key_count = 0;
-		meta->dbmeta.record_count = 0;
-		meta->curregion = FIRST_HEAP_RPAGE;
-		meta->nregions = 1;
-		LSN(meta) = *lsnp;
+	} else if (DB_REDO(op) && (cmp_p == 0 || cmp_n <= 0)) {
+		if (cmp_p == 0) {
+			REC_DIRTY(mpf, ip, dbc->priority, &pagep);
+			/* last_pgno to 1 to account for region page */
+			meta->dbmeta.last_pgno = 1;
+			meta->dbmeta.key_count = 0;
+			meta->dbmeta.record_count = 0;
+			meta->curregion = FIRST_HEAP_RPAGE;
+			meta->nregions = 1;
+			LSN(meta) = *lsnp;
+		}
+
 		/*
+		 * Shorten the file also if the metadata page is newer than the
+		 * truncate.  Redoing the records before it can have made pages
+		 * again that it removed, with their records.  Pages that are
+		 * newer than the truncate go too, and the log makes them again.
+		 *
 		 * On a replication client nothing has written the log yet, and
 		 * if the client stops here, only the log has the records.
 		 */
