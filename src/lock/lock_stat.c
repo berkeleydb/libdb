@@ -202,6 +202,17 @@ __lock_stat(env, statp, flags)
 		region->stat.st_maxlocks = tmp.st_maxlocks;
 		region->stat.st_maxlockers = tmp.st_maxlockers;
 		region->stat.st_maxobjects = tmp.st_maxobjects;
+		/*
+		 * The allocated counts are levels, not event counts.  The free
+		 * list refills and the SIREAD marker sweep both size their work
+		 * from them, so clearing them changes how the library behaves.
+		 */
+		region->stat.st_initlocks = tmp.st_initlocks;
+		region->stat.st_initlockers = tmp.st_initlockers;
+		region->stat.st_initobjects = tmp.st_initobjects;
+		region->stat.st_locks = tmp.st_locks;
+		region->stat.st_lockers = tmp.st_lockers;
+		region->stat.st_objects = tmp.st_objects;
 		region->stat.st_nlocks =
 		    region->stat.st_maxnlocks = tmp.st_nlocks;
 		/*
